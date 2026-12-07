@@ -1,0 +1,120 @@
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESSFUL
+  FAILED
+  REVERSED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CARD
+}
+
+enum TransferStatus {
+  PENDING
+  PROCESSING
+  SUCCESSFUL
+  FAILED
+  REVERSED
+}
+
+enum TransferAttemptStatus {
+  INITIATED
+  SUCCESSFUL
+  FAILED
+  UNKNOWN
+}
+
+model Payment {
+  id String @id @default(uuid()) @db.Uuid
+
+  collectionAccountId String            @db.Uuid
+  collectionAccount   CollectionAccount @relation(fields: [collectionAccountId], references: [id], onDelete: Restrict)
+
+  payCycleId String?   @unique @db.Uuid
+  payCycle   PayCycle? @relation(fields: [payCycleId], references: [id], onDelete: Restrict)
+
+  provider              PaymentProvider @default(PAYSTACK)
+  providerReference     String
+  providerTransactionId String?         @unique
+
+  amountKobo    BigInt
+  currency      Currency      @default(NGN)
+  paymentMethod PaymentMethod @default(BANK_TRANSFER)
+
+  status PaymentStatus @default(PENDING)
+
+  ledgerTransactionId String?            @unique @db.Uuid
+  ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  paidAt        DateTime?
+  failureReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, providerReference])
+  @@index([collectionAccountId, status])
+  @@index([status, createdAt])
+  @@index([paidAt])
+}
+
+model Transfer {
+  id String @id @default(uuid()) @db.Uuid
+
+  allocationId String          @unique @db.Uuid
+  allocation   SplitAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+
+  beneficiaryId String      @db.Uuid
+  beneficiary   Beneficiary @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+
+  provider PaymentProvider @default(PAYSTACK)
+
+  idempotencyKey       String  @unique
+  providerTransferCode String? @unique
+  providerReference    String?
+
+  amountKobo BigInt
+  currency   Currency @default(NGN)
+
+  status TransferStatus @default(PENDING)
+
+  initiatedAt   DateTime?
+  completedAt   DateTime?
+  failureReason String?
+
+  attempts TransferAttempt[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, providerReference])
+  @@index([beneficiaryId, status])
+  @@index([status, createdAt])
+}
+
+model TransferAttempt {
+  id String @id @default(uuid()) @db.Uuid
+
+  transferId String   @db.Uuid
+  transfer   Transfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+
+  attemptNumber Int
+  status        TransferAttemptStatus @default(INITIATED)
+
+  providerReference String?
+  providerResponse  Json?
+
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  failureCode    String?
+  failureMessage String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([transferId, attemptNumber])
+  @@index([status])
+  @@index([transferId])
+}

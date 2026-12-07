@@ -1,0 +1,87 @@
+enum FinancialAccountStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum BeneficiaryStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+}
+
+enum Currency {
+  NGN
+}
+
+enum PaymentProvider {
+  PAYSTACK
+  MONNIFY
+}
+
+model CollectionAccount {
+  id String @id @default(uuid()) @db.Uuid
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId String @unique @db.Uuid
+
+  accountNumber String?
+  accountName   String?
+  bankCode      String?
+  bankName      String?
+
+  provider             PaymentProvider @default(PAYSTACK)
+  providerCustomerCode String?
+  providerAccountId    String?         @unique
+
+  currency Currency               @default(NGN)
+  status   FinancialAccountStatus @default(PENDING)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  payments  Payment[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Wallet {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @unique @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  walletName String                 @default("Savings Wallet")
+  currency   Currency               @default(NGN)
+  status     FinancialAccountStatus @default(ACTIVE)
+
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  splitAllocations SplitAllocation[]
+}
+
+model Beneficiary {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  accountNumber String
+  accountName   String
+  bankCode      String
+  bankName      String
+
+  provider                PaymentProvider @default(PAYSTACK)
+  providerBeneficiaryCode String?         @unique
+
+  currency Currency          @default(NGN)
+  status   BeneficiaryStatus @default(PENDING)
+
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  splitRules       SplitRule[]
+  splitAllocations SplitAllocation[]
+  transfers        Transfer[]
+
+  @@index([userId])
+  @@index([status])
+}
