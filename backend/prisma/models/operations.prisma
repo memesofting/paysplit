@@ -1,0 +1,131 @@
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum IdempotencyStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum NotificationType {
+  PAYMENT_RECEIVED
+  SPLIT_COMPLETED
+  SPLIT_FAILED
+  TRANSFER_SUCCESSFUL
+  TRANSFER_FAILED
+  KYC_UPDATE
+  SYSTEM
+}
+
+enum NotificationChannel {
+  EMAIL
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+  UNREAD
+}
+
+enum AuditActorType {
+  USER
+  SYSTEM
+  ADMIN
+}
+
+model WebhookEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  provider        PaymentProvider @default(PAYSTACK)
+  providerEventId String
+  eventType       String
+
+  payload Json
+  status  WebhookEventStatus @default(RECEIVED)
+
+  processingAttempts Int       @default(0)
+  receivedAt         DateTime  @default(now())
+  processedAt        DateTime?
+  failureReason      String?
+
+  @@unique([provider, providerEventId])
+  @@index([status, receivedAt])
+  @@index([eventType])
+}
+
+model IdempotencyRecord {
+  id String @id @default(uuid()) @db.Uuid
+
+  key   String
+  scope String
+
+  requestHash String
+  status      IdempotencyStatus @default(PROCESSING)
+
+  response Json?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  expiresAt DateTime?
+
+  @@unique([scope, key])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  type    NotificationType
+  channel NotificationChannel @default(IN_APP)
+  status  NotificationStatus  @default(PENDING)
+
+  title   String
+  message String
+
+  metadata Json?
+
+  sentAt DateTime?
+  readAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+  @@index([channel, status])
+}
+
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+
+  actorType AuditActorType
+  actorId   String?        @db.Uuid
+
+  action     String
+  entityType String
+  entityId   String?
+
+  description String?
+  metadata    Json?
+
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([actorType, actorId])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@index([createdAt])
+}

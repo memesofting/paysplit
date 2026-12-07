@@ -1,0 +1,98 @@
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum KYCProvider {
+  PAYSTACK
+  MONNIFY
+}
+
+enum KYCVerificationType {
+  BVN
+  NIN
+  LIVENESS
+}
+
+enum KYCVerificationStatus {
+  PENDING
+  PROCESSING
+  VERIFIED
+  FAILED
+}
+
+model User {
+  id           String @id @default(uuid()) @db.Uuid
+  email        String @unique
+  passwordHash String
+
+  firstName   String
+  lastName    String
+  phoneNumber String?    @unique
+  role        UserRole   @default(USER)
+  status      UserStatus @default(ACTIVE)
+
+  emailVerifiedAt         DateTime?
+  kycVerifications        KYCVerification[]
+  emailVerificationTokens EmailVerificationToken[]
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  collectionAccount CollectionAccount?
+  wallet            Wallet?
+  beneficiaries     Beneficiary[]
+  splitRules        SplitRule[]
+  payCycles         PayCycle[]
+  ledgerAccounts    LedgerAccount[]
+  notifications     Notification[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model KYCVerification {
+  id     String @id @default(uuid()) @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId String @db.Uuid
+
+  provider          KYCProvider
+  providerReference String
+
+  verificationType KYCVerificationType
+  status           KYCVerificationStatus @default(PENDING)
+
+  failureReason String?
+
+  submittedAt DateTime  @default(now())
+  verifiedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, providerReference])
+  @@index([userId])
+  @@index([status])
+}
+
+model EmailVerificationToken {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash String @unique
+
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, expiresAt])
+}

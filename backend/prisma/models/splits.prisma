@@ -1,0 +1,158 @@
+enum SplitRuleType {
+  PERCENTAGE
+  FIXED
+}
+
+enum SplitDestination {
+  SAVINGS
+  BENEFICIARY
+}
+
+enum PayCycleStatus {
+  EXPECTED
+  RECEIVED
+  PROCESSING
+  COMPLETED
+  PARTIALLY_COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum SplitExecutionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIALLY_COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum SplitTriggerType {
+  AUTOMATIC
+  MANUAL
+}
+
+enum SplitAllocationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model SplitRule {
+  id String @id @default(uuid()) @db.Uuid
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId String @db.Uuid
+
+  name        String
+  type        SplitRuleType
+  destination SplitDestination
+
+  amountKobo            BigInt?
+  percentageBasisPoints Int?
+
+  beneficiaryId String?      @db.Uuid
+  beneficiary   Beneficiary? @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+
+  priority Int     @default(0)
+  isActive Boolean @default(true)
+
+  allocations SplitAllocation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, isActive])
+  @@index([beneficiaryId])
+}
+
+model PayCycle {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  expectedPayDate DateTime
+  receivedAt      DateTime?
+  status          PayCycleStatus @default(EXPECTED)
+
+  currency Currency @default(NGN)
+
+  execution SplitExecution?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  payment   Payment?
+
+  @@unique([userId, expectedPayDate])
+  @@index([userId, status])
+  @@index([expectedPayDate])
+}
+
+model SplitExecution {
+  id String @id @default(uuid()) @db.Uuid
+
+  cycleId String   @unique @db.Uuid
+  cycle   PayCycle @relation(fields: [cycleId], references: [id], onDelete: Restrict)
+
+  status      SplitExecutionStatus @default(PENDING)
+  triggerType SplitTriggerType
+
+  totalAmountKobo       BigInt
+  allocatedAmountKobo   BigInt @default(0)
+  unallocatedAmountKobo BigInt @default(0)
+
+  startedAt     DateTime?
+  completedAt   DateTime?
+  failureReason String?
+
+  allocations SplitAllocation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SplitAllocation {
+  id String @id @default(uuid()) @db.Uuid
+
+  executionId String         @db.Uuid
+  execution   SplitExecution @relation(fields: [executionId], references: [id], onDelete: Restrict)
+
+  destination SplitDestination
+
+  // Snapshot of the rule used, so later rule edits do not rewrite history.
+  sourceRuleId                  String?        @db.Uuid
+  sourceRule                    SplitRule?     @relation(fields: [sourceRuleId], references: [id], onDelete: SetNull)
+  ruleNameSnapshot              String?
+  ruleTypeSnapshot              SplitRuleType?
+  fixedAmountKoboSnapshot       BigInt?
+  percentageBasisPointsSnapshot Int?
+
+  ledgerTransactionId String?            @unique @db.Uuid
+  ledgerTransaction   LedgerTransaction? @relation(fields: [ledgerTransactionId], references: [id], onDelete: Restrict)
+
+  amountKobo BigInt
+  status     SplitAllocationStatus @default(PENDING)
+
+  walletId String? @db.Uuid
+  wallet   Wallet? @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  beneficiaryId String?      @db.Uuid
+  beneficiary   Beneficiary? @relation(fields: [beneficiaryId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  transfer  Transfer?
+
+  @@index([executionId])
+  @@index([status])
+  @@index([beneficiaryId])
+  @@index([walletId])
+  @@index([sourceRuleId])
+}

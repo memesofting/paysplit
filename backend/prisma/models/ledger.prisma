@@ -1,0 +1,96 @@
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum LedgerTransactionType {
+  SALARY_DEPOSIT
+  SAVINGS_ALLOCATION
+  BENEFICIARY_TRANSFER
+  REFUND
+  REVERSAL
+  ADJUSTMENT
+}
+
+enum LedgerTransactionStatus {
+  PENDING
+  POSTED
+  FAILED
+  REVERSED
+}
+
+enum LedgerTransactionDirection {
+  CREDIT
+  DEBIT
+}
+
+model LedgerAccount {
+  id String @id @default(uuid()) @db.Uuid
+
+  userId String? @db.Uuid
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  ledgerName String
+  code       String            @unique
+  type       LedgerAccountType
+  currency   Currency          @default(NGN)
+
+  entries LedgerEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([type])
+}
+
+model LedgerTransaction {
+  id String @id @default(uuid()) @db.Uuid
+
+  reference String @unique
+
+  type   LedgerTransactionType
+  status LedgerTransactionStatus @default(PENDING)
+
+  description String?
+  currency    Currency @default(NGN)
+
+  entries LedgerEntry[]
+
+  payment    Payment?
+  allocation SplitAllocation?
+
+  postedAt   DateTime?
+  reversedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model LedgerEntry {
+  id String @id @default(uuid()) @db.Uuid
+
+  transactionId String            @db.Uuid
+  transaction   LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+
+  accountId String        @db.Uuid
+  account   LedgerAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  amountKobo BigInt
+  direction  LedgerTransactionDirection
+
+  description String?
+
+  createdAt DateTime @default(now())
+
+  @@index([transactionId])
+  @@index([accountId])
+  @@index([direction])
+}
