@@ -5,6 +5,12 @@ enum WebhookEventStatus {
   FAILED
 }
 
+enum WebhookProvider {
+  PAYSTACK
+  MONNIFY
+  DIDIT
+}
+
 enum IdempotencyStatus {
   PROCESSING
   COMPLETED
@@ -43,7 +49,7 @@ enum AuditActorType {
 model WebhookEvent {
   id String @id @default(uuid()) @db.Uuid
 
-  provider        PaymentProvider @default(PAYSTACK)
+  provider        WebhookProvider @default(PAYSTACK)
   providerEventId String
   eventType       String
 

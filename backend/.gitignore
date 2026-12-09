@@ -5,3 +5,8 @@ dist/
 !.env.example
 
 /src/generated/prisma
+
+# Local implementation reports (not committed)
+/src/modules/auth/EMAIL_VERIFICATION_REPORT.md
+/src/modules/auth/LOGIN_SESSION_REPORT.md
+/src/modules/kyc/KYC_DIDIT_REPORT.md

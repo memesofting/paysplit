@@ -1,6 +1,17 @@
 import express from 'express';
+import authRouter from './modules/auth/auth.routes.js';
+import kycRouter from './modules/kyc/kyc.routes.js';
+import diditWebhookRouter from './modules/kyc/kyc.webhook.js';
+import { corsMiddleware } from './middleware/cors.js';
 
 const app = express();
+
+app.use(corsMiddleware);
+
+// Didit webhooks need the exact raw request body for signature verification.
+// Mount this router before express.json() so the public webhook route is not
+// re-serialized by the global JSON parser.
+app.use('/api/webhooks/didit', diditWebhookRouter);
 
 app.use(express.json());
 
@@ -10,5 +21,8 @@ app.get('/health', (req, res) => {
         message: 'paysplit is running!!!', 
     });
 });
+
+app.use('/api/auth', authRouter);
+app.use('/api/kyc', kycRouter);
 
 export default app;

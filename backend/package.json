@@ -11,7 +11,7 @@
     "start": "node dist/server.js",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --import tsx --test --test-concurrency=1 src/modules/auth/__tests__/auth.login.test.ts src/modules/kyc/__tests__/kyc.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
