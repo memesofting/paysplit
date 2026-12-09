@@ -17,10 +17,7 @@ export type AuthenticatedSession = {
  * Creates a database-backed session. Only the SHA-256 hash of the session
  * token is persisted; the raw token is returned once for the cookie.
  */
-export async function createSession(
-  userId: string,
-  client?: Prisma.TransactionClient,
-) {
+export async function createSession(userId: string, client?: Prisma.TransactionClient) {
   const { token, tokenHash } = generateSecureToken();
   const expiresAt = new Date(Date.now() + getSessionDurationMs());
 
@@ -47,9 +44,7 @@ export async function createSession(
  *
  * A session is only valid when it exists, is not revoked and has not expired.
  */
-export async function findAuthenticatedSession(
-  token: string,
-): Promise<AuthenticatedSession | null> {
+export async function findAuthenticatedSession(token: string): Promise<AuthenticatedSession | null> {
   const tokenHash = hashToken(token);
   const now = new Date();
 

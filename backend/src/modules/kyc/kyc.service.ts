@@ -1,18 +1,8 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../config/db.js";
 import { diditProvider } from "../../integrations/didit/didit.adapter.js";
-import {
-  ProviderRequestError,
-  type NormalizedKycStatus,
-  type ProviderWebhookEvent,
-  type ProviderWebhookHeaders,
-} from "./kyc.provider.js";
-import {
-  safeKycStartSelect,
-  safeKycStatusSelect,
-  type SafeKycStart,
-  type SafeKycStatus,
-} from "./kyc.types.js";
+import { ProviderRequestError, type NormalizedKycStatus, type ProviderWebhookEvent, type ProviderWebhookHeaders } from "./kyc.provider.js";
+import { safeKycStartSelect, safeKycStatusSelect, type SafeKycStart, type SafeKycStatus } from "./kyc.types.js";
 
 const ACTIVE_KYC_STATUSES = ["PENDING", "PROCESSING", "IN_REVIEW"] as const;
 const SUPPORTED_WEBHOOK_TYPES = new Set(["status.updated", "data.updated"]);
@@ -51,9 +41,7 @@ function isUniqueConstraintError(error: unknown): boolean {
   );
 }
 
-export async function getLatestKycStatus(
-  userId: string,
-): Promise<SafeKycStatus | null> {
+export async function getLatestKycStatus(userId: string): Promise<SafeKycStatus | null> {
   return prisma.kYCVerification.findFirst({
     where: {
       userId,
@@ -65,9 +53,7 @@ export async function getLatestKycStatus(
   });
 }
 
-export async function startKycVerification(
-  userId: string,
-): Promise<StartKycVerificationResult> {
+export async function startKycVerification(userId: string): Promise<StartKycVerificationResult> {
   const existing = await prisma.kYCVerification.findFirst({
     where: {
       userId,
@@ -163,12 +149,9 @@ export async function startKycVerification(
   }
 }
 
-async function recordWebhookEvent(
-  transaction: Prisma.TransactionClient,
-  event: ProviderWebhookEvent,
+async function recordWebhookEvent(transaction: Prisma.TransactionClient, event: ProviderWebhookEvent, 
   status: "PROCESSED" | "FAILED",
-  failureReason: string | null,
-): Promise<void> {
+  failureReason: string | null): Promise<void> {
   await transaction.webhookEvent.create({
     data: {
       provider: "DIDIT",
@@ -183,9 +166,7 @@ async function recordWebhookEvent(
   });
 }
 
-export async function processDiditWebhook(
-  input: ProcessDiditWebhookInput,
-): Promise<DiditWebhookResult> {
+export async function processDiditWebhook(input: ProcessDiditWebhookInput): Promise<DiditWebhookResult> {
   // Signature verification happens inside the provider adapter before the
   // payload is trusted or any database write is attempted.
   const event = await diditProvider.handleWebhook(input);

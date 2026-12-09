@@ -5,10 +5,7 @@ import { processDiditWebhook } from "./kyc.service.js";
 const INVALID_SIGNATURE = "Invalid webhook signature.";
 const INVALID_PAYLOAD = "Invalid webhook payload.";
 
-export async function diditWebhookController(
-  req: Request,
-  res: Response,
-): Promise<void> {
+export async function diditWebhookController(req: Request, res: Response): Promise<void> {
   if (!Buffer.isBuffer(req.body)) {
     res.status(400).json({
       status: "error",

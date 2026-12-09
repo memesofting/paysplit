@@ -19,10 +19,7 @@ export const EMAIL_VERIFICATION_ERRORS = {
  * When called from an existing transaction, pass the transaction client so
  * token creation participates in that transaction.
  */
-export async function createEmailVerificationToken(
-    userId: string,
-    client?: Prisma.TransactionClient,
-) {
+export async function createEmailVerificationToken(userId: string, client?: Prisma.TransactionClient) {
     const { token, tokenHash } = generateSecureToken();
     const now = new Date();
     const expiresAt = new Date(

@@ -18,10 +18,7 @@ export function buildEmailVerificationUrl(token: string): string {
  * added, replace the development branch below with the provider call and keep
  * the rest of the flow unchanged.
  */
-export async function sendVerificationEmail(
-  to: string,
-  token: string,
-): Promise<void> {
+export async function sendVerificationEmail(to: string, token: string): Promise<void> {
   try {
     if (process.env.NODE_ENV !== "production") {
       console.log(
