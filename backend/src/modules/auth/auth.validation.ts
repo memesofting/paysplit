@@ -21,7 +21,8 @@ export const loginSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const verifyEmailSchema = z.object({
-    token: z.string().trim().regex(/^[a-f0-9]{64}$/i, "Invalid verification token"),
+    email: z.string().trim().email("Please provide a valid email address").transform((email) => email.toLowerCase()),
+    code: z.string().trim().regex(/^\d{6}$/, "Verification code must be a six-digit code"),
 });
 
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;

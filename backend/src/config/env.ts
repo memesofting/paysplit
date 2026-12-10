@@ -6,6 +6,17 @@ const DEFAULT_DIDIT_TIMEOUT_MS = 10_000;
 const DEFAULT_PAYSTACK_BASE_URL = "https://api.paystack.co";
 const DEFAULT_PAYSTACK_TIMEOUT_MS = 10_000;
 
+// Email delivery (Resend). Optional in development if you only use console fallback.
+export function getResendApiKey(): string | undefined {
+  const value = process.env.RESEND_API_KEY?.trim();
+  return value || undefined;
+}
+
+export function getEmailFromAddress(): string | undefined {
+  const value = process.env.EMAIL_FROM?.trim();
+  return value || undefined;
+}
+
 export type DiditConfig = {
   apiKey: string;
   workflowId: string;

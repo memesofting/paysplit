@@ -25,6 +25,19 @@ export type PublicUser = SafeUser & {
   emailVerified: boolean;
 };
 
+export type RegisterResult = {
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    phoneNumber: string | null;
+    emailVerifiedAt: Date | null;
+    createdAt: Date;
+  };
+  verificationEmailDelivered: boolean;
+};
+
 export function toPublicUser(user: SafeUser): PublicUser {
   return {
     ...user,

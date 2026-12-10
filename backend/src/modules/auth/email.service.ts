@@ -1,43 +1,118 @@
-import { getFrontendUrl } from "../../config/env.js";
+import { Resend } from "resend";
+import { getEmailFromAddress, getResendApiKey } from "../../config/env.js";
 
-const VERIFICATION_PATH = "/verify-email";
+const CODE_EXPIRY_MINUTES = 10;
 
-/**
- * Builds the URL that the frontend uses to collect the token and call the
- * verification endpoint.
- */
-export function buildEmailVerificationUrl(token: string): string {
-  return `${getFrontendUrl()}${VERIFICATION_PATH}?token=${encodeURIComponent(token)}`;
+export type VerificationEmailDelivery = {
+  delivered: boolean;
+  provider: "console" | "resend";
+  messageId?: string;
+};
+
+function buildVerificationEmailText(code: string): string {
+  return [
+    "PaySplit email verification",
+    "",
+    `Your verification code is: ${code}`,
+    "",
+    `This code expires in ${CODE_EXPIRY_MINUTES} minutes.`,
+    "Do not share this code with anyone. PaySplit will never ask you for it.",
+  ].join("\n");
+}
+
+function buildVerificationEmailHtml(code: string): string {
+  return `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:24px;background:#f6f7fb;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #e5e7eb;">
+      <tr>
+        <td style="padding:32px;">
+          <p style="margin:0 0 16px;font-size:14px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#0f766e;">PaySplit</p>
+          <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;color:#111827;">Verify your email address</h1>
+          <p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#374151;">Use this six-digit code to verify your PaySplit account.</p>
+          <p style="margin:0 0 20px;padding:20px;border-radius:10px;background:#f3f4f6;text-align:center;font-size:32px;line-height:1;letter-spacing:0.3em;font-weight:700;color:#111827;">${code}</p>
+          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#4b5563;">This code expires in <strong>${CODE_EXPIRY_MINUTES} minutes</strong>.</p>
+          <p style="margin:0;font-size:14px;line-height:1.6;color:#b45309;"><strong>Do not share this code.</strong> PaySplit support will never ask you for your verification code.</p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
+function sanitizeErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[redacted-email]");
+  }
+
+  return "Unknown email delivery error.";
+}
+
+async function sendWithResend(to: string, code: string): Promise<VerificationEmailDelivery> {
+  const apiKey = getResendApiKey();
+  const from = getEmailFromAddress();
+
+  if (!apiKey || !from) {
+    throw new Error("Email provider is not configured.");
+  }
+
+  const resend = new Resend(apiKey);
+  const { data, error } = await resend.emails.send({
+    from,
+    to: [to],
+    subject: "Your PaySplit verification code",
+    text: buildVerificationEmailText(code),
+    html: buildVerificationEmailHtml(code),
+  });
+
+  if (error) {
+    throw new Error(error.message || "Resend delivery failed.");
+  }
+
+  const result: VerificationEmailDelivery = {
+    delivered: true,
+    provider: "resend",
+  };
+
+  if (data?.id) {
+    result.messageId = data.id;
+  }
+
+  return result;
 }
 
 /**
- * Delivers a verification email.
+ * Delivers a verification code.
  *
- * No email provider is configured yet. During local development the
- * verification URL is printed to the server console. When a real provider is
- * added, replace the development branch below with the provider call and keep
- * the rest of the flow unchanged.
+ * Development: sends via Resend when configured and also logs the code to the
+ * console (clearly labeled). If Resend is not configured in development, the
+ * console log is used as the local delivery fallback.
+ *
+ * Production: sends via Resend only. Never logs the code.
  */
-export async function sendVerificationEmail(to: string, token: string): Promise<void> {
+export async function sendVerificationEmail(to: string, code: string): Promise<VerificationEmailDelivery> {
+  const isProduction = process.env.NODE_ENV === "production";
+
   try {
-    if (process.env.NODE_ENV !== "production") {
-      console.log(
-        `[email-verification] Verification link for ${to}: ${buildEmailVerificationUrl(token)}`,
-      );
-      return;
+    if (getResendApiKey() && getEmailFromAddress()) {
+      const result = await sendWithResend(to, code);
+
+      if (!isProduction) {
+        console.log(`[email-verification][DEVELOPMENT ONLY] Verification code for ${to}: ${code}`);
+      }
+
+      return result;
     }
 
-    // TODO: Integrate the production email provider here.
-    // Never log the verification URL or token in production.
-    console.warn(
-      "[email-verification] Email provider is not configured; verification email was not sent.",
-    );
+    if (isProduction) {
+      throw new Error("Email provider is not configured.");
+    }
+
+    console.log(`[email-verification][DEVELOPMENT ONLY] Verification code for ${to}: ${code}`);
+    return { delivered: true, provider: "console" };
   } catch (error: unknown) {
-    // Email delivery failures must not invalidate a successful registration or
-    // leave the caller without a response.
-    console.error(
-      "[email-verification] Failed to send verification email:",
-      error instanceof Error ? error.message : "Unknown error",
-    );
+    // Never log the verification code on failures.
+    console.error("[email-verification] Failed to deliver verification code:", sanitizeErrorMessage(error));
+    throw new Error("Verification email could not be delivered.");
   }
 }

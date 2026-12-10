@@ -3,7 +3,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { ZodError } from "zod";
 import { loginSchema, registerSchema, resendVerificationSchema, verifyEmailSchema } from "./auth.validation.js";
 import { AUTH_ERRORS, loginUser, registerUser } from "./auth.service.js";
-import { EMAIL_VERIFICATION_ERRORS, resendEmailVerification, verifyEmail } from "./emailverification.service.js";
+import { EMAIL_VERIFICATION_ERRORS, resendEmailVerification, verifyEmailCode } from "./emailverification.service.js";
 import { revokeSession } from "./session.service.js";
 import { getSessionCookieClearOptions, getSessionCookieOptions } from "./session.cookie.js";
 import { getSessionCookieName } from "../../config/env.js";
@@ -25,15 +25,17 @@ export async function registerController(req: Request, res: Response): Promise<v
         const validatedData = registerSchema.parse(req.body);
 
         // Register the user.
-        const user = await registerUser(validatedData);
+        const { user, verificationEmailDelivered } = await registerUser(validatedData);
 
-        // Return the newly created user. The raw verification token is never
-        // included in the response.
+        // Return the newly created user. The verification code is never returned.
         res.status(201).json({
             status: "success",
-            message: "Account created successfully.",
+            message: verificationEmailDelivered
+                ? "Account created successfully. A verification code has been sent to your email address."
+                : "Account created successfully, but we could not send the verification code. Please request a new code.",
             data: {
                 user,
+                verificationEmailDelivered,
             },
         });
     } catch (error: unknown) {
@@ -81,9 +83,9 @@ export async function registerController(req: Request, res: Response): Promise<v
 
 export async function verifyEmailController(req: Request, res: Response): Promise<void> {
     try {
-        const { token } = verifyEmailSchema.parse(req.body);
+        const { email, code } = verifyEmailSchema.parse(req.body);
 
-        await verifyEmail(token);
+        await verifyEmailCode(email, code);
 
         res.status(200).json({
             status: "success",
@@ -97,7 +99,7 @@ export async function verifyEmailController(req: Request, res: Response): Promis
 
         if (
             error instanceof Error &&
-            error.message === EMAIL_VERIFICATION_ERRORS.invalidToken
+            error.message === EMAIL_VERIFICATION_ERRORS.invalidCode
         ) {
             res.status(400).json({
                 status: "error",
@@ -124,7 +126,7 @@ export async function resendVerificationController(req: Request, res: Response):
         res.status(200).json({
             status: "success",
             message:
-                "If an account with that email exists and is not yet verified, a new verification email has been sent.",
+                "If an account with that email exists and is not yet verified, a new verification code has been sent.",
         });
     } catch (error: unknown) {
         if (error instanceof ZodError) {
@@ -132,13 +134,21 @@ export async function resendVerificationController(req: Request, res: Response):
             return;
         }
 
-        if (
-            error instanceof Error &&
-            error.message === EMAIL_VERIFICATION_ERRORS.alreadyVerified
-        ) {
-            res.status(400).json({
+        if (error instanceof Error && error.message === EMAIL_VERIFICATION_ERRORS.cooldown) {
+            // Generic response to avoid account enumeration while still enforcing cooldown.
+            res.status(200).json({
+                status: "success",
+                message:
+                    "If an account with that email exists and is not yet verified, a new verification code has been sent.",
+            });
+            return;
+        }
+
+        if (error instanceof Error && error.message === EMAIL_VERIFICATION_ERRORS.deliveryFailed) {
+            // Do not claim the email was sent.
+            res.status(503).json({
                 status: "error",
-                message: error.message,
+                message: "We could not send the verification email right now. Please try again.",
             });
             return;
         }
@@ -148,7 +158,7 @@ export async function resendVerificationController(req: Request, res: Response):
         res.status(500).json({
             status: "error",
             message:
-                "An unexpected error occurred while resending the verification email.",
+                "An unexpected error occurred while resending the verification code.",
         });
     }
 }
