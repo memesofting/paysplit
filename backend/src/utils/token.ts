@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 
 /**
- * Creates a deterministic SHA-256 hash for a token.
+ * Creates a deterministic SHA-256 hash for a token/code.
  *
  * Only the hash is persisted so that a database leak does not expose
- * usable verification tokens.
+ * usable verification secrets.
  */
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -12,6 +12,7 @@ export function hashToken(token: string): string {
 
 /**
  * Generates a cryptographically secure random token and its SHA-256 hash.
+ * Used for session tokens and other opaque secrets.
  */
 export function generateSecureToken() {
   const token = randomBytes(32).toString("hex");
@@ -19,5 +20,18 @@ export function generateSecureToken() {
   return {
     token,
     tokenHash: hashToken(token),
+  };
+}
+
+/**
+ * Generates a cryptographically secure six-digit numeric verification code.
+ * The code is returned once for delivery; only its SHA-256 hash should be stored.
+ */
+export function generateVerificationCode() {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+
+  return {
+    code,
+    codeHash: hashToken(code),
   };
 }

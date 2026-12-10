@@ -3,6 +3,19 @@ const DEFAULT_SESSION_DURATION_DAYS = 7;
 const DEFAULT_SESSION_COOKIE_NAME = "paysplit_session";
 const DEFAULT_DIDIT_BASE_URL = "https://verification.didit.me";
 const DEFAULT_DIDIT_TIMEOUT_MS = 10_000;
+const DEFAULT_PAYSTACK_BASE_URL = "https://api.paystack.co";
+const DEFAULT_PAYSTACK_TIMEOUT_MS = 10_000;
+
+// Email delivery (Resend). Optional in development if you only use console fallback.
+export function getResendApiKey(): string | undefined {
+  const value = process.env.RESEND_API_KEY?.trim();
+  return value || undefined;
+}
+
+export function getEmailFromAddress(): string | undefined {
+  const value = process.env.EMAIL_FROM?.trim();
+  return value || undefined;
+}
 
 export type DiditConfig = {
   apiKey: string;
@@ -11,6 +24,11 @@ export type DiditConfig = {
   webhookSecretPrevious?: string;
   baseUrl: string;
   callbackUrl?: string;
+};
+
+export type PaystackConfig = {
+  secretKey: string;
+  baseUrl: string;
 };
 
 function requireEnv(name: string): string {
@@ -98,6 +116,17 @@ export function getDiditTimeoutMs(): number {
       DEFAULT_DIDIT_TIMEOUT_MS,
     ),
   );
+}
+
+export function getPaystackTimeoutMs(): number {
+  return Math.floor(parsePositiveNumber(process.env.PAYSTACK_TIMEOUT_MS, DEFAULT_PAYSTACK_TIMEOUT_MS));
+}
+
+export function getPaystackConfig(): PaystackConfig {
+  return {
+    secretKey: requireEnv("PAYSTACK_SECRET_KEY"),
+    baseUrl: normalizeUrl("PAYSTACK_BASE_URL", process.env.PAYSTACK_BASE_URL?.trim() || DEFAULT_PAYSTACK_BASE_URL),
+  };
 }
 
 /**

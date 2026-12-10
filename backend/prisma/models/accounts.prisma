@@ -1,6 +1,7 @@
 enum FinancialAccountStatus {
   PENDING
   ACTIVE
+  FAILED
   SUSPENDED
   CLOSED
 }

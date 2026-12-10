@@ -1,13 +1,7 @@
 import type { Request, Response } from "express";
 import { ZodError } from "zod";
-import {
-  ProviderRequestError,
-} from "./kyc.provider.js";
-import {
-  getLatestKycStatus,
-  KycAlreadyVerifiedError,
-  startKycVerification,
-} from "./kyc.service.js";
+import { ProviderRequestError } from "./kyc.provider.js";
+import { getLatestKycStatus, KycAlreadyVerifiedError, startKycVerification } from "./kyc.service.js";
 import { startKycSchema } from "./kyc.validation.js";
 
 const AUTHENTICATION_REQUIRED = "Authentication required.";
@@ -25,10 +19,7 @@ function sendValidationError(res: Response, error: ZodError): void {
   });
 }
 
-export async function startKycController(
-  req: Request,
-  res: Response,
-): Promise<void> {
+export async function startKycController(req: Request, res: Response ): Promise<void> {
   try {
     if (!req.auth) {
       res.status(401).json({
@@ -94,10 +85,7 @@ export async function startKycController(
   }
 }
 
-export async function getKycStatusController(
-  req: Request,
-  res: Response,
-): Promise<void> {
+export async function getKycStatusController(req: Request, res: Response): Promise<void> {
   try {
     if (!req.auth) {
       res.status(401).json({

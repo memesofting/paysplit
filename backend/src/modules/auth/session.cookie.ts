@@ -53,10 +53,7 @@ export function getSessionCookieClearOptions(): CookieOptions {
 /**
  * Reads a single cookie value without adding a cookie-parser dependency.
  */
-export function getCookieValue(
-  cookieHeader: string | undefined,
-  name: string,
-): string | undefined {
+export function getCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
   if (!cookieHeader) {
     return undefined;
   }

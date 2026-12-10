@@ -10,4 +10,5 @@ dist/
 /src/modules/auth/EMAIL_VERIFICATION_REPORT.md
 /src/modules/auth/LOGIN_SESSION_REPORT.md
 /src/modules/kyc/KYC_DIDIT_REPORT.md
+/src/modules/payments/PAYSTACK_IMPLEMENTATION.md
 /src/modules/auth/EMAIL_VERIFICATION_CODES_REPORT.md

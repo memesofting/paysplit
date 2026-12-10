@@ -1,8 +1,7 @@
-
 import argon2 from "argon2";
 import { prisma } from "../../config/db.js";
 import type { LoginInput, RegisterInput } from "./auth.validation.js";
-import { createEmailVerificationToken } from "./emailverification.service.js";
+import { issueRegistrationVerificationCode } from "./emailverification.service.js";
 import { sendVerificationEmail } from "./email.service.js";
 import { safeUserSelect, toPublicUser } from "./auth.types.js";
 import { createSession } from "./session.service.js";
@@ -40,7 +39,7 @@ export async function registerUser(input: RegisterInput) {
 
     const passwordHash = await argon2.hash(input.password);
 
-    const { user, verificationToken } = await prisma.$transaction(
+    const { user, verificationCode } = await prisma.$transaction(
         async (tx) => {
             const createdUser = await tx.user.create({
                 data: {
@@ -63,23 +62,34 @@ export async function registerUser(input: RegisterInput) {
                 },
             });
 
-            const { token } = await createEmailVerificationToken(
+            const { code } = await issueRegistrationVerificationCode(
                 createdUser.id,
                 tx,
             );
 
             return {
                 user: createdUser,
-                verificationToken: token,
+                verificationCode: code,
             };
         },
     );
 
-    // Delivery happens after the user and token are committed. The raw token is
-    // never returned by the API and is only logged during local development.
-    await sendVerificationEmail(user.email, verificationToken);
+    // Delivery happens after commit. The raw code is never returned by the API.
+    // In development the email service logs the code (clearly labeled).
+    let verificationEmailDelivered = true;
+    try {
+        await sendVerificationEmail(user.email, verificationCode);
+    } catch (error: unknown) {
+        verificationEmailDelivered = false;
+        // Do not roll back registration; the user can request a new code.
+        // Never log the code.
+        console.error(
+            "[auth] Registration succeeded but verification email delivery failed:",
+            error instanceof Error ? "delivery_error" : "unknown_error",
+        );
+    }
 
-    return user;
+    return { user, verificationEmailDelivered };
 }
 
 export async function loginUser(input: LoginInput) {
