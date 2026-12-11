@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PaySplit frontend
 
-## Getting Started
+The PaySplit web app, built with the Next.js App Router, React, TypeScript and
+Tailwind CSS v4.
 
-First, run the development server:
+## Local setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
+cp .env.example .env.local
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app runs at [http://localhost:3000](http://localhost:3000). The backend
+runs separately on [http://localhost:4000](http://localhost:4000); its
+`FRONTEND_URL` must be `http://localhost:3000` so credentialed requests pass
+CORS.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Scope | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | Browser + server | Public backend origin. |
+| `API_BASE_URL` | Server only | Optional internal backend origin for server-side fetches. |
 
-## Learn More
+Never put secrets in a `NEXT_PUBLIC_*` variable. Session cookies are HTTP-only
+and database-backed; the frontend never reads or stores session tokens in
+JavaScript.
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+pnpm dev    # development server
+pnpm lint   # ESLint
+pnpm build  # production build
+pnpm start  # serve the production build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Stage 1 foundation
 
-## Deploy on Vercel
+- Figma-derived design tokens in `app/globals.css` (colors, typography,
+  radii, shadows, spacing base and control dimensions).
+- Reusable primitives in `components/ui/*` (buttons, inputs, password input,
+  form field/error, card, dialog, status indicator, spinner, empty state,
+  toast) and the brand mark in `components/brand/logo.tsx`.
+- Typed, credentialed API client in `lib/api/*`:
+  - `client.ts` for Client Components.
+  - `server.ts` for Server Components and route handlers.
+  - `core.ts` request runner with `apiGet`, `apiPost`, `apiPatch`, `apiPut`
+    and `apiDelete` helpers.
+  - Shared normalised `ApiError` with field errors.
+- Auth input validation rules mirroring the backend zod schemas in
+  `lib/validation/auth.ts`.
+- Route-level `loading.tsx`, `error.tsx`, `global-error.tsx` and
+  `not-found.tsx` boundaries.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Product screens, authentication flows and KYC/payment interactions are added in
+later stages against real backend endpoints. No placeholder balances, payments
+or verification states are rendered.
