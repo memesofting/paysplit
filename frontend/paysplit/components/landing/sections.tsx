@@ -1,10 +1,5 @@
 import type { ReactNode } from "react";
 
-import Link from "next/link";
-
-import { Logo } from "@/components/brand/logo";
-import { LANDING_NAV_LINKS } from "@/components/landing/navigation";
-
 type SectionProps = {
   id: string;
   title: string;
@@ -13,7 +8,7 @@ type SectionProps = {
 
 function Section({ id, title, children }: SectionProps) {
   return (
-    <section id={id} className="scroll-mt-24 border-t border-border">
+    <section id={id} className="scroll-mt-24 border-t border-border ">
       <div className="mx-auto max-w-[77.5rem] px-4 py-16 sm:px-6 lg:px-8">
         <h2 className="font-display text-3xl font-semibold tracking-tight text-ink">
           {title}
@@ -57,70 +52,6 @@ export function Footer() {
   return (
     <footer id="pages" className="scroll-mt-24 border-t border-border bg-surface-subtle">
       <div className="mx-auto max-w-[77.5rem] px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <Logo size="md" />
-            <p className="mt-4 max-w-xs text-sm leading-6 text-ink-muted">
-              Split your salary into savings and beneficiary payments as soon
-              as it arrives.
-            </p>
-          </div>
-
-          <div>
-            <p className="text-sm font-semibold text-ink">Explore</p>
-            <ul className="mt-3 flex flex-col gap-2">
-              {LANDING_NAV_LINKS.map((link) => (
-                <li key={link.href}>
-                  <a
-                    href={link.href}
-                    className="text-sm text-ink-muted transition-colors hover:text-ink"
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <p className="text-sm font-semibold text-ink">Account</p>
-            <ul className="mt-3 flex flex-col gap-2">
-              <li>
-                <Link
-                  href="/login"
-                  className="text-sm text-ink-muted transition-colors hover:text-ink"
-                >
-                  Login
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/register"
-                  className="text-sm text-ink-muted transition-colors hover:text-ink"
-                >
-                  Get Started
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <p className="text-sm font-semibold text-ink">Repository</p>
-            <ul className="mt-3 flex flex-col gap-2">
-              <li>
-                <a
-                  href="https://github.com/memesofting/paysplit"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-ink-muted transition-colors hover:text-ink"
-                >
-                  github.com/memesofting/paysplit
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-
         <div className="mt-10 border-t border-border pt-6 text-sm text-ink-muted">
           © 2026 PaySplit. All rights reserved.
         </div>

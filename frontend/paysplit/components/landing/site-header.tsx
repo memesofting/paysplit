@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 
-import Link from "next/link";
+import Image from "next/image";
 
-import { Logo } from "@/components/brand/logo";
+// import { Logo } from "@/components/brand/logo";
 import { ButtonLink } from "@/components/ui/button-link";
 import { MenuIcon, CloseIcon } from "@/components/landing/icons";
 import { LANDING_NAV_LINKS } from "@/components/landing/navigation";
@@ -19,10 +19,14 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-[77.5rem] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="shrink-0" aria-label="PaySplit home">
+        {/* <Link href="/" className="shrink-0" aria-label="PaySplit home">
           <Logo size="md" />
-        </Link>
-
+        </Link> */}
+        <div className="flex items-center gap-2">
+          <Image src="/paysplit-logo-blue.png" alt="PaySplit logo" width={32} height={32} />
+          <p>Paysplit</p>
+        </div>
+        
         <nav
           className="hidden items-center gap-8 md:flex"
           aria-label="Primary"

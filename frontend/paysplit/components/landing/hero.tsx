@@ -34,24 +34,24 @@ function StoreButton({ href, icon, brand }: StoreButtonProps) {
  */
 export function Hero() {
   return (
-    <section id="home" className="relative scroll-mt-24">
+    <section id="home" className="relative scroll-mt-24 ">
       <div className="mx-auto grid w-full max-w-[77.5rem] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8 lg:py-24">
         <div>
           <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
             We automate salary partitions that ignite financial clarity.
           </h1>
-          <p className="mt-6 max-w-xl text-lg leading-7 text-ink-muted">
+          {/* <p className="mt-6 max-w-xl text-lg leading-7 text-ink-muted">
             Split your salary into savings and beneficiary payments as soon
             as it arrives.
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          </p> */}
+          {/* <div className="mt-8 flex flex-wrap items-center gap-3">
             <ButtonLink href="/register" size="lg">
               Get Started
             </ButtonLink>
             <ButtonLink href="/login" variant="outline" size="lg">
               Login
             </ButtonLink>
-          </div>
+          </div> */}
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <StoreButton
               href="https://apps.apple.com/"
@@ -66,10 +66,10 @@ export function Hero() {
           </div>
         </div>
 
-        <div className="flex flex-col items-center gap-6 lg:items-end">
+        {/* <div className="flex flex-col items-center gap-6 lg:items-end">
           <PaymentCard />
           <MacBookMockup />
-        </div>
+        </div> */}
       </div>
     </section>
   );
