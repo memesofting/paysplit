@@ -40,6 +40,18 @@ export function Hero() {
           <h1 className="font-display text-4xl font-semibold tracking-tight text-ink sm:text-5xl">
             We automate salary partitions that ignite financial clarity.
           </h1>
+          <p className="mt-6 max-w-xl text-lg leading-7 text-ink-muted">
+            Split your salary into savings and beneficiary payments as soon
+            as it arrives.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <ButtonLink href="/register" size="lg">
+              Get Started
+            </ButtonLink>
+            <ButtonLink href="/login" variant="outline" size="lg">
+              Login
+            </ButtonLink>
+          </div>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <StoreButton
               href="https://apps.apple.com/"

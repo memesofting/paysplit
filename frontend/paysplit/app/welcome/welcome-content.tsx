@@ -113,6 +113,9 @@ export function WelcomeContent() {
       </AuthAlert>
 
       <div className="flex flex-col gap-3">
+        <ButtonLink href="/onboarding/kyc" size="lg" fullWidth>
+          Continue to identity verification
+        </ButtonLink>
         <ButtonLink href="/" size="lg" fullWidth>
           Back to homepage
         </ButtonLink>
