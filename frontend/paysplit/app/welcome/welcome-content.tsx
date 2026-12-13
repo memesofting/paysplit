@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
-import { Button } from "@/components/ui/button";
+// import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/error";
@@ -62,7 +62,7 @@ export function WelcomeContent() {
   return (
     <AuthShell
       title={`Welcome to PaySplit, ${user.firstName}`}
-      description="Your account has been created successfully. Let's personalise your profile and set up your salary partitions in under 3 minutes."
+      description="Your account and security credentials are confirmed. Let's personalise your profile and set up your salary partitions in under 3 minutes."
       footer={
         <>
           Signed in as{" "}
@@ -112,14 +112,14 @@ export function WelcomeContent() {
         started.
       </AuthAlert>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-row gap-3">
         <ButtonLink href="/onboarding/kyc" size="lg" fullWidth>
-          Continue to identity verification
+          Continue to KYC
         </ButtonLink>
         <ButtonLink href="/" size="lg" fullWidth>
           Back to homepage
         </ButtonLink>
-        <Button
+        {/* <Button
           type="button"
           size="lg"
           variant="outline"
@@ -129,7 +129,7 @@ export function WelcomeContent() {
           loadingText="Signing out"
         >
           Log out
-        </Button>
+        </Button> */}
       </div>
     </AuthShell>
   );
