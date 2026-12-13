@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test --test-concurrency=1 src/modules/auth/__tests__/auth.login.test.ts src/modules/auth/__tests__/auth.email-verification.test.ts src/modules/kyc/__tests__/kyc.test.ts src/modules/payments/__tests__/payments.test.ts"
   },
@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.1",
     "tsx": "^4.23.15",
