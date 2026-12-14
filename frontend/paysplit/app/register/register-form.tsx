@@ -85,7 +85,7 @@ export function RegisterForm() {
   return (
     <AuthShell
       title="Create Account"
-      description="Enter your details, to create your account"
+      description="Enter your email to create account"
       footer={
         <>
           Already have an account?{" "}
@@ -93,47 +93,49 @@ export function RegisterForm() {
             href="/login"
             className="font-medium text-action underline-offset-4 hover:underline"
           >
-            Login
+            Sign in
           </Link>
         </>
       }
     >
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
-        <FormField
-          id="register-first-name"
-          label="First Name"
-          error={fieldErrors.firstName}
-          required
-        >
-          <Input
+        <div className="flex flex-row gap-5">
+          <FormField
             id="register-first-name"
-            name="firstName"
-            type="text"
-            inputSize="lg"
-            autoComplete="given-name"
-            placeholder="e.g John"
-            value={firstName}
-            onChange={(event) => setFirstName(event.target.value)}
-          />
-        </FormField>
+            label="First Name"
+            error={fieldErrors.firstName}
+            required
+          >
+            <Input
+              id="register-first-name"
+              name="firstName"
+              type="text"
+              inputSize="lg"
+              autoComplete="given-name"
+              placeholder="Enter first name"
+              value={firstName}
+              onChange={(event) => setFirstName(event.target.value)}
+            />
+          </FormField>
 
-        <FormField
-          id="register-last-name"
-          label="Last Name"
-          error={fieldErrors.lastName}
-          required
-        >
-          <Input
+          <FormField
             id="register-last-name"
-            name="lastName"
-            type="text"
-            inputSize="lg"
-            autoComplete="family-name"
-            placeholder="e.g John"
-            value={lastName}
-            onChange={(event) => setLastName(event.target.value)}
-          />
-        </FormField>
+            label="Last Name"
+            error={fieldErrors.lastName}
+            required
+          >
+            <Input
+              id="register-last-name"
+              name="lastName"
+              type="text"
+              inputSize="lg"
+              autoComplete="family-name"
+              placeholder="Enter last name"
+              value={lastName}
+              onChange={(event) => setLastName(event.target.value)}
+            />
+          </FormField>
+        </div>
 
         <FormField
           id="register-email"
@@ -147,7 +149,7 @@ export function RegisterForm() {
             type="email"
             inputSize="lg"
             autoComplete="email"
-            placeholder="e.g John@gmail.com"
+            placeholder="John@gmail.com"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
@@ -202,7 +204,7 @@ export function RegisterForm() {
           isLoading={isSubmitting}
           loadingText="Creating account"
         >
-          Sign Up
+          Confirm
         </Button>
       </form>
     </AuthShell>

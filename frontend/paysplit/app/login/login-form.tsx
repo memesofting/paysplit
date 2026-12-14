@@ -82,9 +82,9 @@ export function LoginForm({
           Don&apos;t have an account?{" "}
           <Link
             href="/register"
-            className="font-medium text-action underline-offset-4 hover:underline"
+            className="font-medium text-action underline underline-offset-4"
           >
-            Sign Up
+            Create One
           </Link>
         </>
       }
@@ -146,7 +146,13 @@ export function LoginForm({
           />
         </FormField>
 
-        <div className="-mt-2 text-right">
+        <div className="-mt-2 flex flex-row justify-between">
+          <div>
+            <input type="checkbox" id="login-remember" />
+            <label htmlFor="login-remember" className="text-sm font-medium pl-2">
+              Remember for 30 days
+            </label>
+          </div>
           <Link
             href="/forgot-password"
             className="text-sm font-medium text-action underline-offset-4 hover:underline"
@@ -166,7 +172,7 @@ export function LoginForm({
           isLoading={isSubmitting}
           loadingText="Logging in"
         >
-          Login
+          Confirm
         </Button>
       </form>
     </AuthShell>

@@ -12,10 +12,6 @@ export default function Home() {
     <main className="flex flex-1 flex-col">
       <SiteHeader />
       <Hero />
-      {/* <AboutSection />
-      <BlogSection />
-      <ContactSection />
-      <Footer /> */}
     </main>
   );
 }

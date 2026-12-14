@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Logo } from "@/components/brand/logo";
+import Image from "next/image";
 import { cn } from "@/lib/utils/cn";
 
 export type AuthShellProps = {
@@ -32,7 +32,7 @@ export function AuthShell({
           )}
         >
           <div className="flex flex-col items-center gap-4 text-center">
-            <Logo size="lg" />
+            <Image src="/paysplit logo-black.png" width={40} height={40} alt="logo"/>
             <div className="flex flex-col gap-1.5">
               <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">
                 {title}

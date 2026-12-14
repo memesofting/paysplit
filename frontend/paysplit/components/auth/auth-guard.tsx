@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { postAuthDestination } from "@/lib/auth/redirects";
 
 import { useAuth } from "./auth-provider";
+import Image from "next/image";
 
 export function AuthLoadingScreen({
   label = "Checking your session…",
@@ -23,7 +24,8 @@ export function AuthLoadingScreen({
       aria-busy="true"
       className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center"
     >
-      <Logo size="md" />
+      {/* <Logo size="md" /> */}
+      <Image src="/paysplit logo.png" width={25} height={25} alt="logo"/>
       <Spinner size="lg" />
       <p role="status" className="text-sm text-ink-muted">
         {label}
