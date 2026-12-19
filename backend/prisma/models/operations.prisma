@@ -9,6 +9,7 @@ enum WebhookProvider {
   PAYSTACK
   MONNIFY
   DIDIT
+  HEPAID
 }
 
 enum IdempotencyStatus {

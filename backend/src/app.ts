@@ -2,7 +2,7 @@ import express from 'express';
 import authRouter from './modules/auth/auth.routes.js';
 import kycRouter from './modules/kyc/kyc.routes.js';
 import diditWebhookRouter from './modules/kyc/kyc.webhook.js';
-import paystackWebhookRouter from './modules/payments/payment.webhook.js';
+import paystackWebhookRouter, { hepaidWebhookRouter } from './modules/payments/payment.webhook.js';
 import paymentRouter from './modules/payments/payment.routes.js';
 import { corsMiddleware } from './middleware/cors.js';
 
@@ -15,6 +15,7 @@ app.use(corsMiddleware);
 // re-serialized by the global JSON parser.
 app.use('/api/webhooks/didit', diditWebhookRouter);
 app.use('/api/webhooks/paystack', paystackWebhookRouter);
+app.use('/api/webhooks/hepaid', hepaidWebhookRouter);
 
 app.use(express.json());
 

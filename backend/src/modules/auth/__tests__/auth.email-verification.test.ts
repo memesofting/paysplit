@@ -372,6 +372,8 @@ function clearSmtpEnv() {
 }
 
 test("registration still succeeds when SMTP delivery fails and does not return the code", async () => {
+  smtpMock.transportOptions = [];
+  smtpMock.mailCalls = [];
   setSmtpEnv();
   smtpMock.failNextSend = true;
   const email = makeEmail("reg-delivery-fail");

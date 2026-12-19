@@ -19,6 +19,7 @@ enum Currency {
 enum PaymentProvider {
   PAYSTACK
   MONNIFY
+  HEPAID
 }
 
 model CollectionAccount {

@@ -5,6 +5,8 @@ const DEFAULT_DIDIT_BASE_URL = "https://verification.didit.me";
 const DEFAULT_DIDIT_TIMEOUT_MS = 10_000;
 const DEFAULT_PAYSTACK_BASE_URL = "https://api.paystack.co";
 const DEFAULT_PAYSTACK_TIMEOUT_MS = 10_000;
+const DEFAULT_HEPAID_BASE_URL = "https://hepaid-be-dev-14573850302.europe-west1.run.app/v1";
+const DEFAULT_HEPAID_TIMEOUT_MS = 10_000;
 
 export type SmtpConfig = {
   host: string;
@@ -64,6 +66,12 @@ export type DiditConfig = {
 export type PaystackConfig = {
   secretKey: string;
   baseUrl: string;
+};
+
+export type HepaidConfig = {
+  secretKey: string;
+  baseUrl: string;
+  webhookSecret: string;
 };
 
 function requireEnv(name: string): string {
@@ -162,6 +170,30 @@ export function getPaystackConfig(): PaystackConfig {
     secretKey: requireEnv("PAYSTACK_SECRET_KEY"),
     baseUrl: normalizeUrl("PAYSTACK_BASE_URL", process.env.PAYSTACK_BASE_URL?.trim() || DEFAULT_PAYSTACK_BASE_URL),
   };
+}
+
+/**
+ * Returns the configured payment provider. Defaults to "hepaid".
+ */
+export function getPaymentProvider(): "hepaid" | "paystack" {
+  const value = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
+  return value === "paystack" ? "paystack" : "hepaid";
+}
+
+/**
+ * Returns the server-side HePaid configuration. Secrets are never logged or
+ * returned to clients.
+ */
+export function getHepaidConfig(): HepaidConfig {
+  return {
+    secretKey: requireEnv("HEPAID_SECRET_KEY"),
+    baseUrl: normalizeUrl("HEPAID_BASE_URL", process.env.HEPAID_BASE_URL?.trim() || DEFAULT_HEPAID_BASE_URL),
+    webhookSecret: requireEnv("HEPAID_WEBHOOK_SECRET"),
+  };
+}
+
+export function getHepaidTimeoutMs(): number {
+  return Math.floor(parsePositiveNumber(process.env.HEPAID_TIMEOUT_MS, DEFAULT_HEPAID_TIMEOUT_MS));
 }
 
 /**
