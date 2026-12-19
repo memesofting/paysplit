@@ -20,12 +20,24 @@ CORS.
 
 | Variable | Scope | Purpose |
 |---|---|---|
-| `NEXT_PUBLIC_API_BASE_URL` | Browser + server | Public backend origin. |
-| `API_BASE_URL` | Server only | Optional internal backend origin for server-side fetches. |
+| `NEXT_PUBLIC_API_BASE_URL` | Browser + server | Public backend origin (no trailing `/api`). The client appends route paths like `/api/auth/register`. |
+| `API_BASE_URL` | Server only | Optional internal backend origin for server-side fetches. Falls back to `NEXT_PUBLIC_API_BASE_URL`. |
 
 Never put secrets in a `NEXT_PUBLIC_*` variable. Session cookies are HTTP-only
 and database-backed; the frontend never reads or stores session tokens in
 JavaScript.
+
+### Vercel (production)
+
+Set the following in Vercel Project Settings > Environment Variables (Production):
+
+```env
+NEXT_PUBLIC_API_BASE_URL=https://your-render-backend.onrender.com
+```
+
+- Use the Render backend **origin only** (no trailing `/api`) — the frontend already prefixes routes with `/api/...`.
+- `NEXT_PUBLIC_*` variables are inlined at build time. **Trigger a new Vercel deployment after adding or changing this variable.**
+- Ensure the backend `FRONTEND_URL` is set to the deployed Vercel origin so credentialed (cookie) requests pass CORS.
 
 ## Scripts
 
