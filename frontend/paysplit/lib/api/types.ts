@@ -58,7 +58,6 @@ export type RegisterInput = {
 
 export type RegisterResponse = {
   user: RegisteredUser;
-  verificationEmailDelivered: boolean;
 };
 
 export type LoginInput = {
@@ -68,15 +67,6 @@ export type LoginInput = {
 
 export type AuthResponse = {
   user: PublicUser;
-};
-
-export type VerifyEmailInput = {
-  email: string;
-  code: string;
-};
-
-export type ResendVerificationInput = {
-  email: string;
 };
 
 /* KYC --------------------------------------------------------------------- */

@@ -15,7 +15,6 @@ export async function LoginGate({
       <LoginForm
         nextPath={firstParam(params.next)}
         initialEmail={firstParam(params.email) ?? ""}
-        justVerified={firstParam(params.verified) === "1"}
       />
     </GuestOnly>
   );

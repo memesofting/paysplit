@@ -24,8 +24,6 @@ export const API_ROUTES = {
   health: "/health",
   auth: {
     register: "/api/auth/register",
-    verifyEmail: "/api/auth/verify-email",
-    resendVerification: "/api/auth/resend-verification",
     login: "/api/auth/login",
     logout: "/api/auth/logout",
     me: "/api/auth/me",

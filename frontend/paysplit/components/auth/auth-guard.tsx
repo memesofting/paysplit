@@ -65,9 +65,7 @@ function AuthSessionError({
 }
 
 /**
- * Protects a route that requires a real backend session. If the session is
- * unverified, protected app routes send the user back to the verification
- * step instead of pretending the account is ready.
+ * Protects a route that requires a real backend session.
  */
 export function RequireAuth({
   children,
@@ -86,15 +84,6 @@ export function RequireAuth({
       router.replace(`/login?next=${encodeURIComponent(next)}`);
       return;
     }
-
-    if (
-      status === "authenticated" &&
-      requireVerified &&
-      user &&
-      !user.emailVerified
-    ) {
-      router.replace(`/verify-email?email=${encodeURIComponent(user.email)}`);
-    }
   }, [status, user, requireVerified, sessionError, router, pathname]);
 
   if (status === "loading") {
@@ -110,10 +99,6 @@ export function RequireAuth({
 
   if (!user) {
     return <AuthLoadingScreen label="Checking your session…" />;
-  }
-
-  if (requireVerified && !user.emailVerified) {
-    return <AuthLoadingScreen label="Verify your email to continue…" />;
   }
 
   return <>{children}</>;
