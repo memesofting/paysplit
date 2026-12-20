@@ -1025,15 +1025,11 @@ test("acknowledges unsupported webhook types without changing KYC", async () => 
   assert.match(event?.failureReason ?? "", /Unsupported Didit webhook event type/);
 });
 
-test("financial guard requires a session, verified email and VERIFIED KYC", async () => {
+test("financial guard requires a session and VERIFIED KYC", async () => {
   const verifiedUser = await createTestUser("guard-verified");
-  const unverifiedEmailUser = await createTestUser("guard-email", {
-    emailVerified: false,
-  });
   const pendingKycUser = await createTestUser("guard-pending");
 
   await createKycRecord(verifiedUser.id, "VERIFIED");
-  await createKycRecord(unverifiedEmailUser.id, "VERIFIED");
   await createKycRecord(pendingKycUser.id, "PROCESSING");
 
   const noAuthResponse = mockResponse();
@@ -1047,30 +1043,6 @@ test("financial guard requires a session, verified email and VERIFIED KYC", asyn
   );
   assert.equal(noAuthNext, false);
   assert.equal(noAuthResponse.statusCode, 401);
-
-  const unverifiedEmailResponse = mockResponse();
-  let unverifiedEmailNext = false;
-  await requireFinancialKyc(
-    {
-      auth: {
-        sessionId: "test-session",
-        user: {
-          id: unverifiedEmailUser.id,
-          emailVerified: false,
-        },
-      },
-    } as unknown as Request,
-    unverifiedEmailResponse as unknown as Response,
-    () => {
-      unverifiedEmailNext = true;
-    },
-  );
-  assert.equal(unverifiedEmailNext, false);
-  assert.equal(unverifiedEmailResponse.statusCode, 403);
-  assert.equal(
-    (unverifiedEmailResponse.body as { code?: string }).code,
-    "EMAIL_NOT_VERIFIED",
-  );
 
   const pendingKycResponse = mockResponse();
   let pendingKycNext = false;

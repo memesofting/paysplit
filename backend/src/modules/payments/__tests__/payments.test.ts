@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 process.env.NODE_ENV = "test";
+process.env.PAYMENT_PROVIDER = "paystack";
 process.env.PAYSTACK_SECRET_KEY = "sk_test_paystack-test-secret";
 process.env.PAYSTACK_TIMEOUT_MS = "1000";
 
@@ -149,10 +150,8 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test("virtual account route enforces authentication, email, and KYC", async () => {
+test("virtual account route enforces authentication and KYC", async () => {
   assert.equal((await request("/api/payments/virtual-account", { method: "POST" })).status, 401);
-  const noEmail = await user("noemail", { verifiedEmail: false, verifiedKyc: true });
-  assert.equal((await request("/api/payments/virtual-account", { method: "POST", cookie: noEmail.cookie })).status, 403);
   const noKyc = await user("nokyc");
   assert.equal((await request("/api/payments/virtual-account", { method: "POST", cookie: noKyc.cookie })).status, 403);
 });

@@ -2,7 +2,11 @@ const DEFAULT_API_BASE_URL = "http://localhost:4000";
 
 function normaliseBaseUrl(value: string | undefined): string {
   const trimmed = value?.trim();
-  return (trimmed || DEFAULT_API_BASE_URL).replace(/\/+$/, "");
+  const base = (trimmed || DEFAULT_API_BASE_URL).replace(/\/+$/, "");
+  // API_ROUTES already include the `/api/...` prefix (and `/health`).
+  // Strip a trailing `/api` to avoid `/api/api/...` if an origin is
+  // configured with the prefix included.
+  return base.replace(/\/api$/i, "");
 }
 
 /**

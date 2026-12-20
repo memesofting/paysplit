@@ -5,16 +5,53 @@ const DEFAULT_DIDIT_BASE_URL = "https://verification.didit.me";
 const DEFAULT_DIDIT_TIMEOUT_MS = 10_000;
 const DEFAULT_PAYSTACK_BASE_URL = "https://api.paystack.co";
 const DEFAULT_PAYSTACK_TIMEOUT_MS = 10_000;
+const DEFAULT_HEPAID_BASE_URL = "https://hepaid-be-dev-14573850302.europe-west1.run.app/v1";
+const DEFAULT_HEPAID_TIMEOUT_MS = 10_000;
 
-// Email delivery (Resend). Optional in development if you only use console fallback.
-export function getResendApiKey(): string | undefined {
-  const value = process.env.RESEND_API_KEY?.trim();
-  return value || undefined;
-}
+export type SmtpConfig = {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  from: string;
+};
 
-export function getEmailFromAddress(): string | undefined {
-  const value = process.env.EMAIL_FROM?.trim();
-  return value || undefined;
+/**
+ * Reads the ZeptoMail SMTP configuration from the environment.
+ * Returns null when any required value is missing.
+ * Never exposes credentials in error messages or logs.
+ */
+export function getSmtpConfig(): SmtpConfig | null {
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+
+  if (!host || !user || !pass || !from) {
+    return null;
+  }
+
+  let port = 465;
+  const portValue = process.env.SMTP_PORT?.trim();
+  if (portValue) {
+    const parsed = Number(portValue);
+    if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 65535) {
+      return null;
+    }
+    port = parsed;
+  }
+
+  // Port 465 implies SSL. Other ports (e.g. 587) rely on STARTTLS.
+  let secure = port === 465;
+  const secureValue = process.env.SMTP_SECURE?.trim().toLowerCase();
+  if (secureValue === "true") {
+    secure = true;
+  } else if (secureValue === "false") {
+    secure = false;
+  }
+
+  return { host, port, secure, user, pass, from };
 }
 
 export type DiditConfig = {
@@ -29,6 +66,12 @@ export type DiditConfig = {
 export type PaystackConfig = {
   secretKey: string;
   baseUrl: string;
+};
+
+export type HepaidConfig = {
+  secretKey: string;
+  baseUrl: string;
+  webhookSecret: string;
 };
 
 function requireEnv(name: string): string {
@@ -127,6 +170,30 @@ export function getPaystackConfig(): PaystackConfig {
     secretKey: requireEnv("PAYSTACK_SECRET_KEY"),
     baseUrl: normalizeUrl("PAYSTACK_BASE_URL", process.env.PAYSTACK_BASE_URL?.trim() || DEFAULT_PAYSTACK_BASE_URL),
   };
+}
+
+/**
+ * Returns the configured payment provider. Defaults to "hepaid".
+ */
+export function getPaymentProvider(): "hepaid" | "paystack" {
+  const value = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
+  return value === "paystack" ? "paystack" : "hepaid";
+}
+
+/**
+ * Returns the server-side HePaid configuration. Secrets are never logged or
+ * returned to clients.
+ */
+export function getHepaidConfig(): HepaidConfig {
+  return {
+    secretKey: requireEnv("HEPAID_SECRET_KEY"),
+    baseUrl: normalizeUrl("HEPAID_BASE_URL", process.env.HEPAID_BASE_URL?.trim() || DEFAULT_HEPAID_BASE_URL),
+    webhookSecret: requireEnv("HEPAID_WEBHOOK_SECRET"),
+  };
+}
+
+export function getHepaidTimeoutMs(): number {
+  return Math.floor(parsePositiveNumber(process.env.HEPAID_TIMEOUT_MS, DEFAULT_HEPAID_TIMEOUT_MS));
 }
 
 /**

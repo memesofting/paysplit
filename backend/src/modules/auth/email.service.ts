@@ -1,11 +1,11 @@
-import { Resend } from "resend";
-import { getEmailFromAddress, getResendApiKey } from "../../config/env.js";
+import * as nodemailer from "nodemailer";
+import { getSmtpConfig, type SmtpConfig } from "../../config/env.js";
 
 const CODE_EXPIRY_MINUTES = 10;
 
 export type VerificationEmailDelivery = {
   delivered: boolean;
-  provider: "console" | "resend";
+  provider: "console" | "smtp";
   messageId?: string;
 };
 
@@ -48,70 +48,72 @@ function sanitizeErrorMessage(error: unknown): string {
   return "Unknown email delivery error.";
 }
 
-async function sendWithResend(to: string, code: string): Promise<VerificationEmailDelivery> {
-  const apiKey = getResendApiKey();
-  const from = getEmailFromAddress();
+async function sendWithSmtp(smtp: SmtpConfig, to: string, code: string): Promise<VerificationEmailDelivery> {
+  const transporter = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    auth: {
+      user: smtp.user,
+      pass: smtp.pass,
+    },
+  });
 
-  if (!apiKey || !from) {
-    throw new Error("Email provider is not configured.");
-  }
-
-  const resend = new Resend(apiKey);
-  const { data, error } = await resend.emails.send({
-    from,
+  const mailOptions = {
+    from: smtp.from,
     to: [to],
     subject: "Your PaySplit verification code",
     text: buildVerificationEmailText(code),
     html: buildVerificationEmailHtml(code),
-  });
+  };
 
-  if (error) {
-    throw new Error(error.message || "Resend delivery failed.");
-  }
+  const info = await transporter.sendMail(mailOptions);
 
   const result: VerificationEmailDelivery = {
     delivered: true,
-    provider: "resend",
+    provider: "smtp",
   };
 
-  if (data?.id) {
-    result.messageId = data.id;
+  if (info?.messageId) {
+    result.messageId = info.messageId;
   }
 
   return result;
 }
 
 /**
- * Delivers a verification code.
+ * Delivers a verification code via the ZeptoMail SMTP transport.
  *
- * Development: sends via Resend when configured and also logs the code to the
- * console (clearly labeled). If Resend is not configured in development, the
- * console log is used as the local delivery fallback.
+ * Development: logs the verification code to the console (clearly labeled) so
+ * developers can test email verification without relying on SMTP delivery.
+ * If SMTP delivery fails, the code is still logged so development testing
+ * does not depend on successful email delivery.
  *
- * Production: sends via Resend only. Never logs the code.
+ * Production: sends via SMTP only. Never logs the code.
  */
 export async function sendVerificationEmail(to: string, code: string): Promise<VerificationEmailDelivery> {
-  const isProduction = process.env.NODE_ENV === "production";
+  const isDevelopment = process.env.NODE_ENV === "development";
+
+  if (isDevelopment) {
+    console.log(`[PaySplit] Email verification code\nEmail: ${to}\nCode: ${code}\nExpires: 10 minutes`);
+  }
+
+  const smtp = getSmtpConfig();
+
+  if (!smtp) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "SMTP configuration is missing. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and EMAIL_FROM.",
+      );
+    }
+
+    return { delivered: true, provider: "console" };
+  }
 
   try {
-    if (getResendApiKey() && getEmailFromAddress()) {
-      const result = await sendWithResend(to, code);
-
-      if (!isProduction) {
-        console.log(`[email-verification][DEVELOPMENT ONLY] Verification code for ${to}: ${code}`);
-      }
-
-      return result;
-    }
-
-    if (isProduction) {
-      throw new Error("Email provider is not configured.");
-    }
-
-    console.log(`[email-verification][DEVELOPMENT ONLY] Verification code for ${to}: ${code}`);
-    return { delivered: true, provider: "console" };
+    const result = await sendWithSmtp(smtp, to, code);
+    return result;
   } catch (error: unknown) {
-    // Never log the verification code on failures.
     console.error("[email-verification] Failed to deliver verification code:", sanitizeErrorMessage(error));
     throw new Error("Verification email could not be delivered.");
   }

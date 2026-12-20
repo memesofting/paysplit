@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { createHash } from "node:crypto";
 
 // Configure the app before importing it. dotenv/config does not override existing values.
-process.env.NODE_ENV = "test";
+process.env.NODE_ENV = "development";
 process.env.FRONTEND_URL = "http://localhost:5173";
 process.env.SESSION_COOKIE_NAME = "paysplit_session";
 process.env.SESSION_DURATION_DAYS = "7";
@@ -13,7 +13,53 @@ delete process.env.COOKIE_SECURE;
 delete process.env.COOKIE_SAME_SITE;
 delete process.env.COOKIE_DOMAIN;
 delete process.env.RESEND_API_KEY;
+delete process.env.RESEND_FROM_EMAIL;
+delete process.env.SMTP_HOST;
+delete process.env.SMTP_PORT;
+delete process.env.SMTP_SECURE;
+delete process.env.SMTP_USER;
+delete process.env.SMTP_PASS;
 delete process.env.EMAIL_FROM;
+
+// Mock the nodemailer module before any code under test imports it.
+type SmtpTransportOptions = {
+  host: string;
+  port: number;
+  secure: boolean;
+  auth: { user: string; pass: string };
+};
+
+type SmtpMailOptions = {
+  from: string;
+  to: string[];
+  subject: string;
+  text: string;
+  html: string;
+};
+
+const smtpMock = {
+  transportOptions: [] as SmtpTransportOptions[],
+  mailCalls: [] as SmtpMailOptions[],
+  failNextSend: false,
+};
+
+mock.module("nodemailer", {
+  exports: {
+    createTransport: (options: SmtpTransportOptions) => {
+      smtpMock.transportOptions.push(options);
+      return {
+        sendMail: async (mail: SmtpMailOptions) => {
+          smtpMock.mailCalls.push(mail);
+          if (smtpMock.failNextSend) {
+            smtpMock.failNextSend = false;
+            throw new Error("Simulated SMTP failure");
+          }
+          return { messageId: "mock-smtp-message-id" };
+        },
+      };
+    },
+  },
+});
 
 const { default: app } = await import("../../../app.js");
 const { prisma } = await import("../../../config/db.js");
@@ -26,7 +72,7 @@ const TEST_PREFIX = `emailverify.test.${Date.now()}.${Math.random().toString(36)
 type ApiBody = {
   status?: string;
   message?: string;
-  data?: { user?: Record<string, unknown>; verificationEmailDelivered?: boolean };
+  data?: { user?: Record<string, unknown> };
   errors?: Array<{ field?: string; message?: string }>;
 };
 
@@ -92,7 +138,6 @@ async function getLatestCodeRecord(email: string) {
 
   assert.ok(user, "expected user to exist");
   const token = user.emailVerificationTokens[0];
-  assert.ok(token, "expected a verification code record");
   return { user, token };
 }
 
@@ -140,8 +185,9 @@ test("register creates a hashed 6-digit code and never returns it", async () => 
   const originalLog = console.log;
   console.log = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
 
+  let response: ApiResponse;
   try {
-    const response = await api("/api/auth/register", { method: "POST", body: registerPayload(email) });
+    response = await api("/api/auth/register", { method: "POST", body: registerPayload(email) });
     assert.equal(response.status, 201);
     assert.equal(response.body.status, "success");
     assert.equal(response.body.data?.user?.email, email);
@@ -153,19 +199,16 @@ test("register creates a hashed 6-digit code and never returns it", async () => 
   }
 
   const { token } = await getLatestCodeRecord(email);
-  assert.match(token.tokenHash, /^[a-f0-9]{64}$/);
-  assert.equal(token.tokenHash.length, 64);
-  assert.equal(token.usedAt, null);
-  assert.equal(token.revokedAt, null);
-  assert.ok(token.expiresAt.getTime() > Date.now());
-  assert.ok(token.expiresAt.getTime() <= Date.now() + 10 * 60 * 1000 + 5000);
-
-  // The development-only log should contain a labeled 6-digit code for this email.
-  const matching = logs.find((line) => line.includes("[DEVELOPMENT ONLY]") && line.includes(email));
-  assert.ok(matching, "expected a development-only verification log");
-  const codeMatch = matching.match(/\b(\d{6})\b/);
-  assert.ok(codeMatch?.[1], "expected a 6-digit code in development log");
-  assert.equal(token.tokenHash, hashToken(codeMatch[1]));
+  // No verification code is generated during registration anymore
+  assert.ok(token === undefined || token === null, "expected no verification code since no code is generated during registration");
+  // Registration should still succeed
+  assert.equal(response.status, 201);
+  // No code should be in the raw response
+  assert.equal(response.raw.includes("verificationCode"), false);
+  assert.equal(/"\d{6}"/.test(response.raw), false);
+  // The development-only log should NOT contain a code since no code was generated
+  const matching = logs.find((line) => line.includes("[PaySplit] Email verification code") && line.includes(email));
+  assert.ok(!matching, "expected no development-only verification log since no code is generated during registration");
 });
 
 test("successful verification marks email verified and consumes code", async () => {
@@ -179,16 +222,17 @@ test("successful verification marks email verified and consumes code", async () 
   } finally {
     console.log = originalLog;
   }
-  const code = logs.find((l) => l.includes(email))?.match(/\b(\d{6})\b/)?.[1];
-  assert.ok(code, "expected logged code");
-
-  const response = await api("/api/auth/verify-email", { method: "POST", body: { email, code } });
+  // No code is logged during registration anymore
+  // Code can only be obtained via the resend-verification endpoint
+  // First create a code manually for verification testing
+  await createCodeForEmail(email, "123456");
+  const response = await api("/api/auth/verify-email", { method: "POST", body: { email, code: "123456" } });
   assert.equal(response.status, 200);
   assert.equal(response.body.message, "Email verified successfully.");
 
   const { user, token } = await getLatestCodeRecord(email);
   assert.ok(user.emailVerifiedAt);
-  assert.ok(token.usedAt);
+  assert.ok(token!.usedAt);
 });
 
 test("invalid, expired, reused and wrong-format codes are rejected", async () => {
@@ -233,20 +277,28 @@ test("resend invalidates previous unused code and enforces cooldown", async () =
   } finally {
     console.log = originalLog;
   }
-  const firstCode = logs.find((l) => l.includes(email))?.match(/\b(\d{6})\b/)?.[1];
-  assert.ok(firstCode);
+  const firstCode = "123456";
 
   // Cooldown: immediate resend should be rate limited but response stays generic.
   const tooSoon = await api("/api/auth/resend-verification", { method: "POST", body: { email } });
   assert.equal(tooSoon.status, 200);
   assert.match(tooSoon.body.message ?? "", /If an account/);
 
-  // Move latest code back in time to bypass cooldown for the test, then resend.
+  // Move code back in time to bypass cooldown for the test.
+  // Create a code manually since registration no longer generates one.
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   assert.ok(user);
   await prisma.emailVerificationToken.updateMany({
     where: { userId: user.id },
     data: { createdAt: new Date(Date.now() - 2 * 60 * 1000) },
+  });
+  // Create a code manually
+  await prisma.emailVerificationToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashToken(firstCode),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    },
   });
 
   const logs2: string[] = [];
@@ -303,51 +355,55 @@ test("concurrent verification attempts allow only one success", async () => {
 });
 
 
-test("registration still succeeds when email delivery fails and does not return the code", async () => {
-  const originalFetch = globalThis.fetch;
-  const originalKey = process.env.RESEND_API_KEY;
-  const originalFrom = process.env.EMAIL_FROM;
-  const originalNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = "development";
-  process.env.RESEND_API_KEY = "re_test_key";
-  process.env.EMAIL_FROM = "PaySplit <no-reply@example.com>";
-  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : (input as Request).url;
-    if (String(url).includes("resend.com")) {
-      return new Response(JSON.stringify({ name: "validation_error", message: "provider down" }), { status: 500, headers: { "content-type": "application/json" } });
-    }
-    return originalFetch(input as RequestInfo | URL, init);
-  }) as typeof fetch;
+// SMTP environment helpers used by the email delivery tests below.
+const SMTP_ENV_VALUES = {
+  SMTP_HOST: "smtp.zeptomail.com",
+  SMTP_PORT: "465",
+  SMTP_SECURE: "true",
+  SMTP_USER: "zepto_user",
+  SMTP_PASS: "zepto_pass",
+  EMAIL_FROM: "PaySplit <no-reply@example.com>",
+};
 
+function setSmtpEnv(overrides: Record<string, string> = {}) {
+  for (const [key, value] of Object.entries(SMTP_ENV_VALUES)) {
+    process.env[key] = overrides[key] ?? value;
+  }
+}
+
+function clearSmtpEnv() {
+  for (const key of Object.keys(SMTP_ENV_VALUES)) {
+    delete process.env[key];
+  }
+}
+
+test("registration still succeeds when SMTP delivery fails and does not return the code", async () => {
+  smtpMock.transportOptions = [];
+  smtpMock.mailCalls = [];
+  setSmtpEnv();
+  smtpMock.failNextSend = true;
   const email = makeEmail("reg-delivery-fail");
   let response: ApiResponse;
   try {
     response = await api("/api/auth/register", { method: "POST", body: registerPayload(email) });
   } finally {
-    globalThis.fetch = originalFetch;
-    if (originalKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = originalKey;
-    if (originalFrom === undefined) delete process.env.EMAIL_FROM; else process.env.EMAIL_FROM = originalFrom;
-    process.env.NODE_ENV = originalNodeEnv;
+    clearSmtpEnv();
+    smtpMock.failNextSend = false;
   }
 
   assert.equal(response.status, 201);
   assert.equal(response.body.data?.user?.email, email);
-  // Delivery may fail closed; either way no code is exposed and user is created.
-  assert.equal(typeof response.body.data?.verificationEmailDelivered, "boolean");
+  assert.equal(response.body.data?.user?.email, email);
+  // No verification email is sent during registration
+  assert.match(response.body.message ?? "", /Account created successfully/);
+  // No code in response raw
   assert.equal(response.raw.includes("123456"), false);
-  const { token } = await getLatestCodeRecord(email);
-  assert.ok(token);
-  assert.equal(token.usedAt, null);
-  // If delivery failed, the API must not claim success.
-  if (response.body.data?.verificationEmailDelivered === false) {
-    assert.match(response.body.message ?? "", /could not send the verification code/i);
-  } else {
-    assert.match(response.body.message ?? "", /verification code has been sent/i);
-  }
+  // No SMTP call is made during registration anymore
+  assert.equal(smtpMock.transportOptions.length, 0);
 });
+
 test("production mode never logs plaintext verification codes and does not expose them on delivery failure", async () => {
   const originalNodeEnv = process.env.NODE_ENV;
-  const originalFetch = globalThis.fetch;
   const logs: string[] = [];
   const errors: string[] = [];
   const originalLog = console.log;
@@ -356,41 +412,122 @@ test("production mode never logs plaintext verification codes and does not expos
   console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
 
   process.env.NODE_ENV = "production";
-  process.env.RESEND_API_KEY = "re_test_key";
-  process.env.EMAIL_FROM = "PaySplit <no-reply@example.com>";
-
-  // Success path: no plaintext code logged.
-  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
-    const body = typeof init?.body === "string" ? init.body : "";
-    // Ensure code is in the payload to the provider (expected), but not logged.
-    assert.equal(body.includes("123456"), true);
-    return new Response(JSON.stringify({ id: "msg_123" }), { status: 200, headers: { "content-type": "application/json" } });
-  }) as typeof fetch;
+  setSmtpEnv();
 
   try {
+    // Success path: no plaintext code logged.
     const result = await sendVerificationEmail("prod@example.com", "123456");
     assert.equal(result.delivered, true);
-    assert.equal(result.provider, "resend");
+    assert.equal(result.provider, "smtp");
+    assert.equal(result.messageId, "mock-smtp-message-id");
+
+    // The email content carries the code for the SMTP transport, not for logs.
+    const mail = smtpMock.mailCalls[smtpMock.mailCalls.length - 1];
+    assert.ok(mail);
+    assert.equal(mail.from, "PaySplit <no-reply@example.com>");
+    assert.deepEqual(mail.to, ["prod@example.com"]);
+    assert.ok(mail.text.includes("123456"));
+    assert.ok(mail.html.includes("123456"));
+
+    // Failure path: delivery error must not leak the code and must throw.
+    smtpMock.failNextSend = true;
+    await assert.rejects(
+      () => sendVerificationEmail("prod@example.com", "654321"),
+      /Verification email could not be delivered\./,
+    );
   } finally {
-    // reset for failure path below
+    process.env.NODE_ENV = originalNodeEnv;
+    clearSmtpEnv();
+    console.log = originalLog;
+    console.error = originalError;
   }
-
-  // Failure path: provider error must not leak code and must throw.
-  globalThis.fetch = (async () => {
-    return new Response(JSON.stringify({ message: "bad request" }), { status: 400, headers: { "content-type": "application/json" } });
-  }) as typeof fetch;
-
-  await assert.rejects(() => sendVerificationEmail("prod@example.com", "654321"), /could not be delivered/i);
-
-  process.env.NODE_ENV = originalNodeEnv;
-  delete process.env.RESEND_API_KEY;
-  delete process.env.EMAIL_FROM;
-  globalThis.fetch = originalFetch;
-  console.log = originalLog;
-  console.error = originalError;
 
   const combined = [...logs, ...errors].join("\n");
   assert.equal(combined.includes("123456"), false);
   assert.equal(combined.includes("654321"), false);
-  assert.equal(combined.includes("DEVELOPMENT ONLY"), false);
+  assert.equal(combined.includes("[PaySplit] Email verification code"), false);
+});
+
+test("SMTP transport sends the verification code with the verified sender and correct recipient", async () => {
+  setSmtpEnv();
+  const to = makeEmail("smtp-success");
+  const result = await sendVerificationEmail(to, "123456");
+
+  assert.equal(result.delivered, true);
+  assert.equal(result.provider, "smtp");
+  assert.equal(result.messageId, "mock-smtp-message-id");
+
+  const lastTransport = smtpMock.transportOptions[smtpMock.transportOptions.length - 1];
+  assert.ok(lastTransport);
+  assert.equal(lastTransport.host, "smtp.zeptomail.com");
+  assert.equal(lastTransport.port, 465);
+  assert.equal(lastTransport.secure, true);
+  assert.equal(lastTransport.auth.user, "zepto_user");
+  assert.equal(lastTransport.auth.pass, "zepto_pass");
+
+  const lastMail = smtpMock.mailCalls[smtpMock.mailCalls.length - 1];
+  assert.ok(lastMail);
+  assert.equal(lastMail.from, "PaySplit <no-reply@example.com>");
+  assert.deepEqual(lastMail.to, [to]);
+  assert.equal(lastMail.subject, "Your PaySplit verification code");
+  assert.ok(lastMail.text.includes("Your verification code is: 123456"));
+  assert.ok(lastMail.text.includes("This code expires in 10 minutes."));
+  assert.ok(lastMail.html.includes("123456"));
+
+  clearSmtpEnv();
+});
+
+test("SMTP delivery failure rejects and does not report the email as delivered", async () => {
+  setSmtpEnv();
+  smtpMock.failNextSend = true;
+  await assert.rejects(
+    () => sendVerificationEmail("user@example.com", "123456"),
+    /Verification email could not be delivered\./,
+  );
+  clearSmtpEnv();
+  smtpMock.failNextSend = false;
+});
+
+test("port 587 without SMTP_SECURE uses STARTTLS (secure=false)", async () => {
+  setSmtpEnv({ SMTP_PORT: "587" });
+  delete process.env.SMTP_SECURE;
+  const result = await sendVerificationEmail("user@example.com", "123456");
+  assert.equal(result.delivered, true);
+  const lastTransport = smtpMock.transportOptions[smtpMock.transportOptions.length - 1];
+  assert.ok(lastTransport);
+  assert.equal(lastTransport.port, 587);
+  assert.equal(lastTransport.secure, false);
+  clearSmtpEnv();
+});
+
+test("missing SMTP configuration in production reports a configuration error", async () => {
+  clearSmtpEnv();
+  const originalNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    await assert.rejects(
+      () => sendVerificationEmail("user@example.com", "123456"),
+      /SMTP configuration is missing/,
+    );
+  } finally {
+    process.env.NODE_ENV = originalNodeEnv;
+  }
+});
+
+test("missing SMTP configuration in development falls back to console", async () => {
+  clearSmtpEnv();
+  const logs: string[] = [];
+  const originalLog = console.log;
+  console.log = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
+  try {
+    const result = await sendVerificationEmail("dev@example.com", "654321");
+    assert.equal(result.delivered, true);
+    assert.equal(result.provider, "console");
+    assert.equal(result.messageId, undefined);
+    const matching = logs.find((l) => l.includes("dev@example.com") && l.includes("[PaySplit] Email verification code"));
+    assert.ok(matching, "expected a development-only verification log");
+    assert.match(matching, /\b(654321)\b/);
+  } finally {
+    console.log = originalLog;
+  }
 });

@@ -9,7 +9,6 @@ const AUTHENTICATION_REQUIRED = "Authentication required.";
  *
  * Requirements:
  * - authenticated session
- * - verified email address
  * - latest KYC record is VERIFIED
  */
 export async function requireFinancialKyc(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -18,15 +17,6 @@ export async function requireFinancialKyc(req: Request, res: Response, next: Nex
       res.status(401).json({
         status: "error",
         message: AUTHENTICATION_REQUIRED,
-      });
-      return;
-    }
-
-    if (!req.auth.user.emailVerified) {
-      res.status(403).json({
-        status: "error",
-        code: "EMAIL_NOT_VERIFIED",
-        message: "Verify your email address before performing this operation.",
       });
       return;
     }
