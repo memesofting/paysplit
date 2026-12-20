@@ -15,8 +15,11 @@ export function safeNextPath(value: string | null | undefined): string | null {
   return trimmed;
 }
 
-export function verifyEmailPath(email: string): string {
-  return `/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`;
+export function firstParam(
+  value: string | string[] | undefined,
+): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
 }
 
 export function loginPath(nextPath?: string | null): string {
@@ -26,24 +29,12 @@ export function loginPath(nextPath?: string | null): string {
 }
 
 /**
- * Where a signed-in user should land. Email verification always comes first;
- * otherwise the requested path is honoured, falling back to the welcome page.
+ * Where a signed-in user should land. Honours the requested path, falling
+ * back to the welcome page. Email verification is no longer a gating step.
  */
 export function postAuthDestination(
   user: PublicUser,
   nextPath?: string | null,
 ): string {
-  if (!user.emailVerified) {
-    return verifyEmailPath(user.email);
-  }
-
   return safeNextPath(nextPath) ?? "/welcome";
-}
-
-/** Reads the first value from a Next.js `searchParams` entry. */
-export function firstParam(
-  value: string | string[] | undefined,
-): string | null {
-  if (Array.isArray(value)) return value[0] ?? null;
-  return value ?? null;
 }

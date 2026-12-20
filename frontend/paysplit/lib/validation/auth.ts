@@ -1,8 +1,6 @@
 import type {
   LoginInput,
   RegisterInput,
-  ResendVerificationInput,
-  VerifyEmailInput,
 } from "@/lib/api/types";
 
 /**
@@ -59,13 +57,6 @@ export function validatePhone(value: string): string | null {
   return null;
 }
 
-export function validateVerificationCode(value: string): string | null {
-  if (!/^\d{6}$/.test(value.trim())) {
-    return "Verification code must be a six-digit code";
-  }
-  return null;
-}
-
 export function validateRegisterInput(input: RegisterInput): AuthFieldErrors {
   const errors: AuthFieldErrors = {};
 
@@ -105,36 +96,6 @@ export function validateLoginInput(input: LoginInput): AuthFieldErrors {
   const passwordError = validatePassword(input.password);
   if (passwordError) {
     errors.password = passwordError;
-  }
-
-  return errors;
-}
-
-export function validateVerifyEmailInput(
-  input: VerifyEmailInput,
-): AuthFieldErrors {
-  const errors: AuthFieldErrors = {};
-
-  const emailError = validateEmail(input.email);
-  if (emailError) {
-    errors.email = emailError;
-  }
-  const codeError = validateVerificationCode(input.code);
-  if (codeError) {
-    errors.code = codeError;
-  }
-
-  return errors;
-}
-
-export function validateResendVerificationInput(
-  input: ResendVerificationInput,
-): AuthFieldErrors {
-  const errors: AuthFieldErrors = {};
-
-  const emailError = validateEmail(input.email);
-  if (emailError) {
-    errors.email = emailError;
   }
 
   return errors;

@@ -71,7 +71,7 @@ export function WelcomeContent() {
       }
     >
       <AuthAlert variant="success">
-        Your email address is verified and your account is ready.
+        Your account is ready.
       </AuthAlert>
 
       {error ? <AuthAlert variant="error">{error}</AuthAlert> : null}

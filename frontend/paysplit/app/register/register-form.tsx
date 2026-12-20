@@ -17,11 +17,6 @@ import {
   type AuthFieldErrors,
 } from "@/lib/validation/auth";
 
-/**
- * Create-account form. Registration creates the account and sends a
- * verification code; it does not create a session. The user is taken to the
- * six-digit verification step with an honest delivery result.
- */
 export function RegisterForm() {
   const router = useRouter();
 
@@ -62,11 +57,7 @@ export function RegisterForm() {
 
     try {
       const result = await authApi.register(input);
-      const delivery = result.verificationEmailDelivered ? "sent" : "failed";
-
-      router.replace(
-        `/verify-email?email=${encodeURIComponent(result.user.email)}&delivery=${delivery}`,
-      );
+      router.push(`/login?email=${encodeURIComponent(result.user.email)}`);
     } catch (error: unknown) {
       if (error instanceof ApiError) {
         if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {

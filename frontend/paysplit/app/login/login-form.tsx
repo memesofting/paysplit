@@ -24,11 +24,9 @@ import {
 export function LoginForm({
   nextPath,
   initialEmail,
-  justVerified,
 }: {
   nextPath: string | null;
   initialEmail: string;
-  justVerified: boolean;
 }) {
   const router = useRouter();
   const { login, sessionError, refresh } = useAuth();
@@ -89,12 +87,6 @@ export function LoginForm({
         </>
       }
     >
-      {justVerified ? (
-        <AuthAlert variant="success">
-          Your email has been verified. Sign in to continue.
-        </AuthAlert>
-      ) : null}
-
       {sessionError ? (
         <AuthAlert variant="warning">
           <span className="flex flex-col gap-1">

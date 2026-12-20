@@ -7,9 +7,7 @@ import type {
   LoginInput,
   RegisterInput,
   RegisterResponse,
-  ResendVerificationInput,
   StartKycResponse,
-  VerifyEmailInput,
   VirtualAccountResponse,
 } from "./types";
 
@@ -18,20 +16,6 @@ type RequestOptions = Pick<ApiRequestOptions, "signal" | "timeoutMs">;
 export const authApi = {
   register(input: RegisterInput, options?: RequestOptions) {
     return apiPost<RegisterResponse>(API_BASE_URL, API_ROUTES.auth.register, {
-      ...options,
-      body: input,
-    });
-  },
-
-  verifyEmail(input: VerifyEmailInput, options?: RequestOptions) {
-    return apiPost<void>(API_BASE_URL, API_ROUTES.auth.verifyEmail, {
-      ...options,
-      body: input,
-    });
-  },
-
-  resendVerification(input: ResendVerificationInput, options?: RequestOptions) {
-    return apiPost<void>(API_BASE_URL, API_ROUTES.auth.resendVerification, {
       ...options,
       body: input,
     });
