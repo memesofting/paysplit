@@ -5,7 +5,7 @@ import type { Server } from "node:http";
 import { createHash } from "node:crypto";
 
 // Configure the app before importing it. dotenv/config does not override existing values.
-process.env.NODE_ENV = "test";
+process.env.NODE_ENV = "development";
 process.env.FRONTEND_URL = "http://localhost:5173";
 process.env.SESSION_COOKIE_NAME = "paysplit_session";
 process.env.SESSION_DURATION_DAYS = "7";
@@ -207,7 +207,7 @@ test("register creates a hashed 6-digit code and never returns it", async () => 
   assert.ok(token.expiresAt.getTime() <= Date.now() + 10 * 60 * 1000 + 5000);
 
   // The development-only log should contain a labeled 6-digit code for this email.
-  const matching = logs.find((line) => line.includes("[DEVELOPMENT ONLY]") && line.includes(email));
+  const matching = logs.find((line) => line.includes("[PaySplit] Email verification code") && line.includes(email));
   assert.ok(matching, "expected a development-only verification log");
   const codeMatch = matching.match(/\b(\d{6})\b/);
   assert.ok(codeMatch?.[1], "expected a 6-digit code in development log");
@@ -446,7 +446,7 @@ test("production mode never logs plaintext verification codes and does not expos
   const combined = [...logs, ...errors].join("\n");
   assert.equal(combined.includes("123456"), false);
   assert.equal(combined.includes("654321"), false);
-  assert.equal(combined.includes("DEVELOPMENT ONLY"), false);
+  assert.equal(combined.includes("[PaySplit] Email verification code"), false);
 });
 
 test("SMTP transport sends the verification code with the verified sender and correct recipient", async () => {
@@ -525,7 +525,7 @@ test("missing SMTP configuration in development falls back to console", async ()
     assert.equal(result.delivered, true);
     assert.equal(result.provider, "console");
     assert.equal(result.messageId, undefined);
-    const matching = logs.find((l) => l.includes("dev@example.com") && l.includes("[DEVELOPMENT ONLY]"));
+    const matching = logs.find((l) => l.includes("dev@example.com") && l.includes("[PaySplit] Email verification code"));
     assert.ok(matching, "expected a development-only verification log");
     assert.match(matching, /\b(654321)\b/);
   } finally {

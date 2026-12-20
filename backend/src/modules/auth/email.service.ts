@@ -84,37 +84,36 @@ async function sendWithSmtp(smtp: SmtpConfig, to: string, code: string): Promise
 /**
  * Delivers a verification code via the ZeptoMail SMTP transport.
  *
- * Development: sends via SMTP when configured and also logs the code to the
- * console (clearly labeled). If SMTP is not configured in development, the
- * console log is used as the local delivery fallback.
+ * Development: logs the verification code to the console (clearly labeled) so
+ * developers can test email verification without relying on SMTP delivery.
+ * If SMTP delivery fails, the code is still logged so development testing
+ * does not depend on successful email delivery.
  *
  * Production: sends via SMTP only. Never logs the code.
  */
 export async function sendVerificationEmail(to: string, code: string): Promise<VerificationEmailDelivery> {
-  const isProduction = process.env.NODE_ENV === "production";
+  const isDevelopment = process.env.NODE_ENV === "development";
+
+  if (isDevelopment) {
+    console.log(`[PaySplit] Email verification code\nEmail: ${to}\nCode: ${code}\nExpires: 10 minutes`);
+  }
+
   const smtp = getSmtpConfig();
 
   if (!smtp) {
-    if (isProduction) {
+    if (process.env.NODE_ENV === "production") {
       throw new Error(
         "SMTP configuration is missing. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and EMAIL_FROM.",
       );
     }
 
-    console.log(`[email-verification][DEVELOPMENT ONLY] Verification code for ${to}: ${code}`);
     return { delivered: true, provider: "console" };
   }
 
   try {
     const result = await sendWithSmtp(smtp, to, code);
-
-    if (!isProduction) {
-      console.log(`[email-verification][DEVELOPMENT ONLY] Verification code for ${to}: ${code}`);
-    }
-
     return result;
   } catch (error: unknown) {
-    // Never log the verification code on failures.
     console.error("[email-verification] Failed to deliver verification code:", sanitizeErrorMessage(error));
     throw new Error("Verification email could not be delivered.");
   }
