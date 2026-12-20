@@ -25,17 +25,14 @@ export async function registerController(req: Request, res: Response): Promise<v
         const validatedData = registerSchema.parse(req.body);
 
         // Register the user.
-        const { user, verificationEmailDelivered } = await registerUser(validatedData);
+        const { user } = await registerUser(validatedData);
 
-        // Return the newly created user. The verification code is never returned.
+        // Return the newly created user.
         res.status(201).json({
             status: "success",
-            message: verificationEmailDelivered
-                ? "Account created successfully. A verification code has been sent to your email address."
-                : "Account created successfully, but we could not send the verification code. Please request a new code.",
+            message: "Account created successfully.",
             data: {
                 user,
-                verificationEmailDelivered,
             },
         });
     } catch (error: unknown) {

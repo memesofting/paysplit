@@ -72,7 +72,7 @@ const TEST_PREFIX = `emailverify.test.${Date.now()}.${Math.random().toString(36)
 type ApiBody = {
   status?: string;
   message?: string;
-  data?: { user?: Record<string, unknown>; verificationEmailDelivered?: boolean };
+  data?: { user?: Record<string, unknown> };
   errors?: Array<{ field?: string; message?: string }>;
 };
 
@@ -138,7 +138,6 @@ async function getLatestCodeRecord(email: string) {
 
   assert.ok(user, "expected user to exist");
   const token = user.emailVerificationTokens[0];
-  assert.ok(token, "expected a verification code record");
   return { user, token };
 }
 
@@ -199,19 +198,16 @@ test("register creates a hashed 6-digit code and never returns it", async () => 
   }
 
   const { token } = await getLatestCodeRecord(email);
-  assert.match(token.tokenHash, /^[a-f0-9]{64}$/);
-  assert.equal(token.tokenHash.length, 64);
-  assert.equal(token.usedAt, null);
-  assert.equal(token.revokedAt, null);
-  assert.ok(token.expiresAt.getTime() > Date.now());
-  assert.ok(token.expiresAt.getTime() <= Date.now() + 10 * 60 * 1000 + 5000);
-
-  // The development-only log should contain a labeled 6-digit code for this email.
+  // No verification code is generated during registration anymore
+  assert.ok(token === undefined || token === null, "expected no verification code since no code is generated during registration");
+  // Registration should still succeed
+  assert.equal(response.status, 201);
+  // No code should be in the raw response
+  assert.equal(response.raw.includes("verificationCode"), false);
+  assert.equal(/"\d{6}"/.test(response.raw), false);
+  // The development-only log should NOT contain a code since no code was generated
   const matching = logs.find((line) => line.includes("[PaySplit] Email verification code") && line.includes(email));
-  assert.ok(matching, "expected a development-only verification log");
-  const codeMatch = matching.match(/\b(\d{6})\b/);
-  assert.ok(codeMatch?.[1], "expected a 6-digit code in development log");
-  assert.equal(token.tokenHash, hashToken(codeMatch[1]));
+  assert.ok(!matching, "expected no development-only verification log since no code is generated during registration");
 });
 
 test("successful verification marks email verified and consumes code", async () => {
@@ -225,10 +221,11 @@ test("successful verification marks email verified and consumes code", async () 
   } finally {
     console.log = originalLog;
   }
-  const code = logs.find((l) => l.includes(email))?.match(/\b(\d{6})\b/)?.[1];
-  assert.ok(code, "expected logged code");
-
-  const response = await api("/api/auth/verify-email", { method: "POST", body: { email, code } });
+  // No code is logged during registration anymore
+  // Code can only be obtained via the resend-verification endpoint
+  // First create a code manually for verification testing
+  await createCodeForEmail(email, "123456");
+  const response = await api("/api/auth/verify-email", { method: "POST", body: { email, code: "123456" } });
   assert.equal(response.status, 200);
   assert.equal(response.body.message, "Email verified successfully.");
 
@@ -279,20 +276,28 @@ test("resend invalidates previous unused code and enforces cooldown", async () =
   } finally {
     console.log = originalLog;
   }
-  const firstCode = logs.find((l) => l.includes(email))?.match(/\b(\d{6})\b/)?.[1];
-  assert.ok(firstCode);
+  const firstCode = "123456";
 
   // Cooldown: immediate resend should be rate limited but response stays generic.
   const tooSoon = await api("/api/auth/resend-verification", { method: "POST", body: { email } });
   assert.equal(tooSoon.status, 200);
   assert.match(tooSoon.body.message ?? "", /If an account/);
 
-  // Move latest code back in time to bypass cooldown for the test, then resend.
+  // Move code back in time to bypass cooldown for the test.
+  // Create a code manually since registration no longer generates one.
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   assert.ok(user);
   await prisma.emailVerificationToken.updateMany({
     where: { userId: user.id },
     data: { createdAt: new Date(Date.now() - 2 * 60 * 1000) },
+  });
+  // Create a code manually
+  await prisma.emailVerificationToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashToken(firstCode),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    },
   });
 
   const logs2: string[] = [];
@@ -387,20 +392,13 @@ test("registration still succeeds when SMTP delivery fails and does not return t
 
   assert.equal(response.status, 201);
   assert.equal(response.body.data?.user?.email, email);
-  assert.equal(response.body.data?.verificationEmailDelivered, false);
-  // Delivery failed, so the API must not claim the email was sent.
-  assert.match(response.body.message ?? "", /could not send the verification code/i);
+  assert.equal(response.body.data?.user?.email, email);
+  // No verification email is sent during registration
+  assert.match(response.body.message ?? "", /Account created successfully/);
+  // No code in response raw
   assert.equal(response.raw.includes("123456"), false);
-  const { token } = await getLatestCodeRecord(email);
-  assert.ok(token);
-  assert.equal(token.usedAt, null);
-  // SMTP was attempted with the configured transport settings.
-  assert.equal(smtpMock.transportOptions.length, 1);
-  assert.equal(smtpMock.transportOptions[0]?.host, "smtp.zeptomail.com");
-  assert.equal(smtpMock.transportOptions[0]?.port, 465);
-  assert.equal(smtpMock.transportOptions[0]?.secure, true);
-  assert.equal(smtpMock.transportOptions[0]?.auth?.user, "zepto_user");
-  assert.equal(smtpMock.transportOptions[0]?.auth?.pass, "zepto_pass");
+  // No SMTP call is made during registration anymore
+  assert.equal(smtpMock.transportOptions.length, 0);
 });
 
 test("production mode never logs plaintext verification codes and does not expose them on delivery failure", async () => {

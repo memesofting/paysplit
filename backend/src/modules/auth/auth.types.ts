@@ -35,7 +35,6 @@ export type RegisterResult = {
     emailVerifiedAt: Date | null;
     createdAt: Date;
   };
-  verificationEmailDelivered: boolean;
 };
 
 export function toPublicUser(user: SafeUser): PublicUser {
