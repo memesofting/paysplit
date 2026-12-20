@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils/cn";
+import Image from "next/image";
 
 type LogoSize = "sm" | "md" | "lg";
 type LogoTone = "default" | "inverse";
@@ -43,7 +44,7 @@ export function Logo({
       role={showWordmark ? undefined : "img"}
       aria-label={showWordmark ? undefined : "PaySplit"}
     >
-      <span
+      {/* <span
         aria-hidden="true"
         className={cn("inline-flex shrink-0 items-center justify-center", classes.mark, markClassName)}
       >
@@ -63,7 +64,8 @@ export function Logo({
             strokeLinecap="round"
           />
         </svg>
-      </span>
+      </span> */}
+      <Image src="/paysplit-logo-blue.png" alt="PaySplit logo" width={32} height={32} />
       {showWordmark ? (
         <span
           className={cn(

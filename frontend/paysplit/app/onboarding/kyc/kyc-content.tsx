@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusIndicator } from "@/components/ui/status-indicator";
 import { Spinner } from "@/components/ui/spinner";
@@ -251,6 +252,9 @@ export function KycOnboardingContent() {
             </p>
           </CardContent>
         </Card>
+        <ButtonLink href="/home" size="lg" fullWidth>
+          Go to dashboard
+        </ButtonLink>
       </AuthShell>
     );
   }

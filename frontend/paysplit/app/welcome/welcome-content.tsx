@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
-// import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/error";
@@ -14,13 +14,13 @@ const NEXT_STEPS = [
   {
     title: "Profile & Identity Verification",
     description:
-      "Confirm your identity so PaySplit can unlock payments and account features.",
+      "Biometric liveliness",
     badge: "Next stage",
   },
   {
     title: "Setup Checklist",
     description:
-      "Add your salary details, wallets and split rules once your identity is confirmed.",
+      "Income, wallets, and rules",
     badge: "After verification",
   },
 ];
@@ -87,7 +87,7 @@ export function WelcomeContent() {
                 >
                   {index + 1}
                 </span>
-                <div className="flex flex-1 flex-col gap-1">
+                <div className="flex  flex-col gap-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-ink">
                       {step.title}
@@ -112,14 +112,14 @@ export function WelcomeContent() {
         started.
       </AuthAlert>
 
-      <div className="flex flex-row gap-3">
+      <div className="flex flex-row flex-wrap gap-3">
         <ButtonLink href="/onboarding/kyc" size="lg" fullWidth>
           Continue to KYC
         </ButtonLink>
-        <ButtonLink href="/" size="lg" fullWidth>
-          Back to homepage
+        <ButtonLink href="/home" size="lg" fullWidth>
+          Go to dashboard
         </ButtonLink>
-        {/* <Button
+        <Button
           type="button"
           size="lg"
           variant="outline"
@@ -129,7 +129,7 @@ export function WelcomeContent() {
           loadingText="Signing out"
         >
           Log out
-        </Button> */}
+        </Button>
       </div>
     </AuthShell>
   );
