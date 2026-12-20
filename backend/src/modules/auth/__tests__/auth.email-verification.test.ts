@@ -185,8 +185,9 @@ test("register creates a hashed 6-digit code and never returns it", async () => 
   const originalLog = console.log;
   console.log = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
 
+  let response: ApiResponse;
   try {
-    const response = await api("/api/auth/register", { method: "POST", body: registerPayload(email) });
+    response = await api("/api/auth/register", { method: "POST", body: registerPayload(email) });
     assert.equal(response.status, 201);
     assert.equal(response.body.status, "success");
     assert.equal(response.body.data?.user?.email, email);
@@ -231,7 +232,7 @@ test("successful verification marks email verified and consumes code", async () 
 
   const { user, token } = await getLatestCodeRecord(email);
   assert.ok(user.emailVerifiedAt);
-  assert.ok(token.usedAt);
+  assert.ok(token!.usedAt);
 });
 
 test("invalid, expired, reused and wrong-format codes are rejected", async () => {

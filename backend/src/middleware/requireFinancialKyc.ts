@@ -21,8 +21,6 @@ export async function requireFinancialKyc(req: Request, res: Response, next: Nex
       return;
     }
 
-
-
     const latestKyc = await prisma.kYCVerification.findFirst({
       where: {
         userId: req.auth.user.id,

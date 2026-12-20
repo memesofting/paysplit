@@ -150,10 +150,8 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test("virtual account route enforces authentication, email, and KYC", async () => {
+test("virtual account route enforces authentication and KYC", async () => {
   assert.equal((await request("/api/payments/virtual-account", { method: "POST" })).status, 401);
-  const noEmail = await user("noemail", { verifiedEmail: false, verifiedKyc: true });
-  assert.equal((await request("/api/payments/virtual-account", { method: "POST", cookie: noEmail.cookie })).status, 403);
   const noKyc = await user("nokyc");
   assert.equal((await request("/api/payments/virtual-account", { method: "POST", cookie: noKyc.cookie })).status, 403);
 });

@@ -21,13 +21,10 @@ function sendValidationError(res: Response, error: ZodError): void {
 
 export async function registerController(req: Request, res: Response): Promise<void> {
     try {
-        // Validate the incoming request body.
         const validatedData = registerSchema.parse(req.body);
 
-        // Register the user.
         const { user } = await registerUser(validatedData);
 
-        // Return the newly created user.
         res.status(201).json({
             status: "success",
             message: "Account created successfully.",
@@ -36,13 +33,11 @@ export async function registerController(req: Request, res: Response): Promise<v
             },
         });
     } catch (error: unknown) {
-        // Handle Zod validation errors.
         if (error instanceof ZodError) {
             sendValidationError(res, error);
             return;
         }
 
-        // Handle duplicate database records.
         if (
             error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === "P2002"
@@ -54,7 +49,6 @@ export async function registerController(req: Request, res: Response): Promise<v
             return;
         }
 
-        // Handle expected registration errors.
         if (error instanceof Error) {
             if (
                 error.message === "An account with this email already exists." ||
@@ -68,7 +62,6 @@ export async function registerController(req: Request, res: Response): Promise<v
             }
         }
 
-        // Handle unexpected errors.
         console.error("Registration error:", error);
 
         res.status(500).json({
@@ -132,7 +125,6 @@ export async function resendVerificationController(req: Request, res: Response):
         }
 
         if (error instanceof Error && error.message === EMAIL_VERIFICATION_ERRORS.cooldown) {
-            // Generic response to avoid account enumeration while still enforcing cooldown.
             res.status(200).json({
                 status: "success",
                 message:
@@ -142,7 +134,6 @@ export async function resendVerificationController(req: Request, res: Response):
         }
 
         if (error instanceof Error && error.message === EMAIL_VERIFICATION_ERRORS.deliveryFailed) {
-            // Do not claim the email was sent.
             res.status(503).json({
                 status: "error",
                 message: "We could not send the verification email right now. Please try again.",
@@ -168,8 +159,6 @@ export async function loginController(req: Request, res: Response): Promise<void
 
         const maxAge = Math.max(0, expiresAt.getTime() - Date.now());
 
-        // The raw session token is delivered only through the HTTP-only
-        // cookie and is never included in the JSON response.
         res.cookie(
             getSessionCookieName(),
             token,
@@ -190,8 +179,7 @@ export async function loginController(req: Request, res: Response): Promise<void
         }
 
         if (
-            error instanceof Error &&
-            error.message === AUTH_ERRORS.invalidCredentials
+            error instanceof Error && error.message === AUTH_ERRORS.invalidCredentials
         ) {
             res.status(401).json({
                 status: "error",
