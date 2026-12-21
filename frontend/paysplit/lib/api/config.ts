@@ -34,5 +34,10 @@ export const API_ROUTES = {
   },
   payments: {
     virtualAccount: "/api/payments/virtual-account",
+    wallet: "/api/payments/wallet",
+    walletTransactions: "/api/payments/wallet/transactions",
+    transactions: "/api/payments/transactions",
+    beneficiaries: "/api/payments/beneficiaries",
+    splitRules: "/api/payments/split-rules",
   },
 } as const;

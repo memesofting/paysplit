@@ -3,8 +3,11 @@ import { prisma } from "../../config/db.js";
 import { getPaymentProvider } from "../../config/env.js";
 import { assignDedicatedAccount, getOrCreatePaystackCustomer } from "../../integrations/paystack/paystack.adapter.js";
 import type { PaystackDedicatedAccount } from "../../integrations/paystack/paystack.types.js";
+import { createMonnifyReservedAccount } from "../../integrations/monnify/monnify.adapter.js";
+import type { MonnifyReservedAccountResponse, MonnifyWebhookPayload, MonnifyTransactionEventData } from "../../integrations/monnify/monnify.types.js";
+import { MonnifyRequestError } from "../../integrations/monnify/monnify.adapter.js";
 import { createHepaidVirtualAccount } from "../../integrations/hepaid/hepaid.adapter.js";
-import type { HepaidVirtualAccount, HepaidWebhookPayload } from "../../integrations/hepaid/hepaid.types.js";
+import type { HepaidWebhookPayload } from "../../integrations/hepaid/hepaid.types.js";
 
 export class PaymentServiceError extends Error {
   constructor(readonly code: string, message: string, readonly statusCode: number) {
@@ -19,13 +22,26 @@ function isUniqueError(error: unknown): boolean {
 
 export async function requestVirtualAccount(userId: string) {
   const provider = getPaymentProvider();
-  if (provider === "hepaid") {
-    return requestHepaidVirtualAccount(userId);
+  if (provider === "monnify") {
+    return requestMonnifyVirtualAccount(userId);
   }
   return requestPaystackVirtualAccount(userId);
 }
 
 async function requestPaystackVirtualAccount(userId: string) {
+  const latestKyc = await prisma.kYCVerification.findFirst({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: { status: true },
+  });
+  if (!latestKyc || latestKyc.status !== "VERIFIED") {
+    throw new PaymentServiceError(
+      "KYC_VERIFICATION_REQUIRED",
+      "Complete identity verification before requesting a collection account.",
+      403,
+    );
+  }
+
   const [user, existing] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, firstName: true, lastName: true, phoneNumber: true } }),
     prisma.collectionAccount.findUnique({ where: { userId } }),
@@ -37,9 +53,24 @@ async function requestPaystackVirtualAccount(userId: string) {
   if (existing?.status === "ACTIVE") return { account: existing, reused: true };
   if (existing?.status === "PENDING") return { account: existing, reused: true };
 
-  const pending = existing
-    ? await prisma.collectionAccount.update({ where: { id: existing.id }, data: { status: "PENDING" } })
-    : await prisma.collectionAccount.create({ data: { userId, provider: "PAYSTACK", status: "PENDING" } });
+  let pending;
+  try {
+    pending = existing
+      ? await prisma.collectionAccount.update({ where: { id: existing.id }, data: { status: "PENDING" } })
+      : await prisma.collectionAccount.create({ data: { userId, provider: "PAYSTACK", status: "PENDING" } });
+  } catch (error: unknown) {
+    if (!isUniqueError(error)) {
+      throw error;
+    }
+    const raced = await prisma.collectionAccount.findUnique({ where: { userId } });
+    if (!raced) {
+      throw error;
+    }
+    if (raced.status === "ACTIVE" || raced.status === "PENDING") {
+      return { account: raced, reused: true };
+    }
+    pending = await prisma.collectionAccount.update({ where: { id: raced.id }, data: { status: "PENDING" } });
+  }
 
   try {
     const customer = pending.providerCustomerCode
@@ -57,6 +88,19 @@ async function requestPaystackVirtualAccount(userId: string) {
 }
 
 async function requestHepaidVirtualAccount(userId: string) {
+  const latestKyc = await prisma.kYCVerification.findFirst({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: { status: true },
+  });
+  if (!latestKyc || latestKyc.status !== "VERIFIED") {
+    throw new PaymentServiceError(
+      "KYC_VERIFICATION_REQUIRED",
+      "Complete identity verification before requesting a collection account.",
+      403,
+    );
+  }
+
   const [user, existing] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, firstName: true, lastName: true, phoneNumber: true } }),
     prisma.collectionAccount.findUnique({ where: { userId } }),
@@ -97,6 +141,80 @@ async function requestHepaidVirtualAccount(userId: string) {
         accountName: first?.accountName ?? account.accountName ?? null,
         bankName: first?.bankName ?? null,
         bankCode: first?.bankCode ?? null,
+        status,
+      },
+    });
+    return { account: updated, reused: false, providerPending: status !== "ACTIVE" };
+  } catch (error: unknown) {
+    await prisma.collectionAccount.update({ where: { id: pending.id }, data: { status: "FAILED" } });
+    throw error;
+  }
+}
+
+async function requestMonnifyVirtualAccount(userId: string) {
+  const latestKyc = await prisma.kYCVerification.findFirst({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: { status: true },
+  });
+  if (!latestKyc || latestKyc.status !== "VERIFIED") {
+    throw new PaymentServiceError(
+      "KYC_VERIFICATION_REQUIRED",
+      "Complete identity verification before requesting a collection account.",
+      403,
+    );
+  }
+
+  const [user, existing] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, firstName: true, lastName: true, phoneNumber: true } }),
+    prisma.collectionAccount.findUnique({ where: { userId } }),
+  ]);
+  if (!user) throw new PaymentServiceError("USER_NOT_FOUND", "User profile was not found.", 404);
+  if (!user.firstName.trim() || !user.lastName.trim()) {
+    throw new PaymentServiceError("CUSTOMER_DETAILS_REQUIRED", "Monnify requires first name and last name for reserved account assignment. Add the missing profile details before continuing.", 422);
+  }
+  if (existing?.status === "ACTIVE" && existing.accountNumber) return { account: existing, reused: true };
+  if (existing?.status === "PENDING" && existing.accountNumber) return { account: existing, reused: true };
+
+  let pending;
+  try {
+    pending = existing
+      ? await prisma.collectionAccount.update({ where: { id: existing.id }, data: { status: "PENDING", provider: "MONNIFY", accountNumber: null, accountName: null, bankName: null, bankCode: null } })
+      : await prisma.collectionAccount.create({ data: { userId, provider: "MONNIFY", status: "PENDING" } });
+  } catch (error: unknown) {
+    if (!isUniqueError(error)) {
+      throw error;
+    }
+    const raced = await prisma.collectionAccount.findUnique({ where: { userId } });
+    if (!raced) {
+      throw error;
+    }
+    if (raced.status === "ACTIVE" || raced.status === "PENDING") {
+      return { account: raced, reused: true };
+    }
+    pending = await prisma.collectionAccount.update({ where: { id: raced.id }, data: { status: "PENDING" } });
+  }
+
+  try {
+    const result = await createMonnifyReservedAccount({
+      userId,
+      userEmail: user.email,
+      userFirstName: user.firstName,
+      userLastName: user.lastName,
+    });
+    const account = result.account;
+    const firstAccount = Array.isArray(account.accounts) && account.accounts.length > 0 ? account.accounts[0] : null;
+    const status = account.status?.toLowerCase() === "active" ? "ACTIVE" : "PENDING";
+    const updated = await prisma.collectionAccount.update({
+      where: { id: pending.id },
+      data: {
+        provider: "MONNIFY",
+        providerAccountId: account.accountReference,
+        providerCustomerCode: null,
+        accountNumber: firstAccount?.accountNumber ?? null,
+        accountName: firstAccount?.accountName ?? account.accountName ?? null,
+        bankName: firstAccount?.bankName ?? null,
+        bankCode: firstAccount?.bankCode ?? null,
         status,
       },
     });
@@ -330,7 +448,125 @@ export async function processHepaidEvent(event: HepaidWebhookPayload): Promise<"
   }
 
   await prisma.webhookEvent.create({ data: { provider: "HEPAID", providerEventId, eventType: event.type, payload: event as unknown as Prisma.InputJsonObject, status: "PROCESSED", processingAttempts: 1, processedAt: new Date() } });
-  return "ignored";
+      return "ignored";
+}
+
+export async function processMonnifyEvent(payload: MonnifyWebhookPayload): Promise<"processed" | "duplicate" | "ignored"> {
+  const eventData = payload.eventData as MonnifyTransactionEventData;
+
+  // Check for duplicate via transaction reference
+  const existingPayment = await prisma.payment.findFirst({
+    where: { providerReference: eventData.transactionReference },
+  });
+  if (existingPayment) return "duplicate";
+
+  // Match the reserved account to the user. Try paymentReference first, then transactionReference.
+  let collectionAccount = await prisma.collectionAccount.findFirst({
+    where: { provider: "MONNIFY", providerAccountId: eventData.paymentReference },
+  });
+  if (!collectionAccount && eventData.transactionReference) {
+    collectionAccount = await prisma.collectionAccount.findFirst({
+      where: { provider: "MONNIFY", providerAccountId: eventData.transactionReference },
+    });
+  }
+  // Also try matching by account number from destinationAccountInformation if available.
+  const destinationAccountNumber = eventData.destinationAccountNumber ?? undefined;
+  if (!collectionAccount && destinationAccountNumber) {
+    collectionAccount = await prisma.collectionAccount.findFirst({
+      where: { provider: "MONNIFY", accountNumber: destinationAccountNumber },
+    });
+  }
+  if (!collectionAccount) {
+    throw new PaymentServiceError(
+      "ACCOUNT_NOT_FOUND",
+      "Payment could not be matched to a PaySplit Monnify reserved account.",
+      503,
+    );
+  }
+
+  const userId = collectionAccount.userId;
+
+  // Verify payment status is successful
+  if (eventData.paymentStatus !== "SUCCESSFUL") {
+    throw new PaymentServiceError(
+      "INVALID_PAYMENT",
+      "Payment status was not successful.",
+      400,
+    );
+  }
+
+  // amountPaid is already in kobo (minor units) per Monnify.
+  const amountKobo = BigInt(eventData.amountPaid);
+
+  // Check for existing ledger entry
+  const existingLedger = await prisma.ledgerTransaction.findFirst({
+    where: { reference: `MONNIFY:${eventData.transactionReference}` },
+  });
+  if (existingLedger) return "duplicate";
+
+  await prisma.$transaction(async (tx) => {
+    // Ensure wallet exists
+    await tx.wallet.upsert({
+      where: { userId: userId },
+      create: { userId: userId, currency: "NGN", status: "ACTIVE" },
+      update: {},
+    });
+
+    const ledgerTransaction = await tx.ledgerTransaction.create({
+      data: {
+        reference: `MONNIFY:${eventData.transactionReference}`,
+        type: "SALARY_DEPOSIT",
+        status: "POSTED",
+        description: "Incoming Monnify reserved account payment",
+        currency: "NGN",
+        postedAt: new Date(),
+      },
+    });
+
+    const clearing = await tx.ledgerAccount.upsert({
+      where: { code: "MONNIFY_CLEARING_NGN" },
+      create: { code: "MONNIFY_CLEARING_NGN", ledgerName: "Monnify Clearing NGN", type: "ASSET", currency: "NGN" },
+      update: {},
+    });
+
+    const walletLedger = await tx.ledgerAccount.upsert({
+      where: { code: `USER_WALLET_NGN:${userId}` },
+      create: { code: `USER_WALLET_NGN:${userId}`, ledgerName: "User Wallet NGN", type: "LIABILITY", currency: "NGN", userId },
+      update: {},
+    });
+
+    await tx.ledgerEntry.createMany({ data: [
+      { transactionId: ledgerTransaction.id, accountId: clearing.id, amountKobo, direction: "DEBIT", description: "Monnify settlement receivable" },
+      { transactionId: ledgerTransaction.id, accountId: walletLedger.id, amountKobo, direction: "CREDIT", description: "User wallet credit" },
+    ] });
+
+    await tx.payment.create({
+      data: {
+        collectionAccountId: collectionAccount.id,
+        provider: "MONNIFY",
+        providerReference: eventData.transactionReference,
+        amountKobo,
+        currency: "NGN",
+        status: "SUCCESSFUL",
+        ledgerTransactionId: ledgerTransaction.id,
+        paidAt: typeof eventData.paidOn === "string" ? new Date(eventData.paidOn) : new Date(),
+      },
+    });
+
+    await tx.webhookEvent.create({
+      data: {
+        provider: "MONNIFY",
+        providerEventId: eventData.transactionReference,
+        eventType: payload.eventType,
+        payload: {} as unknown as Prisma.InputJsonObject,
+        status: "PROCESSED",
+        processingAttempts: 1,
+        processedAt: new Date(),
+      },
+    });
+  });
+
+  return "processed";
 }
 
 // ---------- Beneficiary management ----------
@@ -357,7 +593,7 @@ export async function createBeneficiary(userId: string, input: {
       bankCode: input.bankCode.trim(),
       bankName: input.bankName.trim(),
       currency: (input.currency as "NGN") ?? "NGN",
-      provider: getPaymentProvider() === "hepaid" ? "HEPAID" : "PAYSTACK",
+      provider: getPaymentProvider() === "monnify" ? "MONNIFY" : "PAYSTACK",
       status: "ACTIVE",
     },
   });
@@ -407,6 +643,12 @@ export async function createSplitRule(userId: string, input: {
     const beneficiary = await prisma.beneficiary.findUnique({ where: { id: input.beneficiaryId } });
     if (!beneficiary || beneficiary.userId !== userId) throw new PaymentServiceError("INVALID_SPLIT_RULE", "Beneficiary not found.", 400);
   }
+  if (input.type === "PERCENTAGE" && (input.isActive ?? true)) {
+    const existingTotal = await validatePercentageAllocation(userId);
+    if (existingTotal + (input.percentageBasisPoints ?? 0) > 10000) {
+      throw new PaymentServiceError("INVALID_SPLIT_RULE", "Combined percentage allocations cannot exceed 100%.", 400);
+    }
+  }
   return prisma.splitRule.create({
     data: {
       userId,
@@ -434,6 +676,34 @@ export async function updateSplitRule(userId: string, id: string, input: Partial
 }>) {
   const existing = await prisma.splitRule.findUnique({ where: { id } });
   if (!existing || existing.userId !== userId) throw new PaymentServiceError("NOT_FOUND", "Split rule not found.", 404);
+
+  const nextType = input.type ?? existing.type;
+  const nextActive = input.isActive ?? existing.isActive;
+  const nextPercentage = input.percentageBasisPoints !== undefined ? input.percentageBasisPoints : existing.percentageBasisPoints;
+  if (nextType === "PERCENTAGE" && nextActive) {
+    const existingTotal = await validatePercentageAllocation(userId, id);
+    if (existingTotal + (nextPercentage ?? 0) > 10000) {
+      throw new PaymentServiceError("INVALID_SPLIT_RULE", "Combined percentage allocations cannot exceed 100%.", 400);
+    }
+  }
+  if (nextType === "PERCENTAGE") {
+    if (typeof nextPercentage !== "number" || nextPercentage <= 0 || nextPercentage > 10000) {
+      throw new PaymentServiceError("INVALID_SPLIT_RULE", "Percentage must be between 0.01% and 100%.", 400);
+    }
+  }
+  if (nextType === "FIXED") {
+    const nextAmount = input.amountKobo !== undefined ? input.amountKobo : (existing.amountKobo?.toString() ?? null);
+    if (!nextAmount || BigInt(nextAmount) <= 0n) {
+      throw new PaymentServiceError("INVALID_SPLIT_RULE", "Fixed amount must be positive.", 400);
+    }
+  }
+  if (input.destination === "BENEFICIARY" || (existing.destination === "BENEFICIARY" && input.destination === undefined)) {
+    const bid = input.beneficiaryId !== undefined ? input.beneficiaryId : existing.beneficiaryId;
+    if (bid) {
+      const beneficiary = await prisma.beneficiary.findUnique({ where: { id: bid } });
+      if (!beneficiary || beneficiary.userId !== userId) throw new PaymentServiceError("INVALID_SPLIT_RULE", "Beneficiary not found.", 400);
+    }
+  }
   return prisma.splitRule.update({
     where: { id },
     data: {
@@ -499,4 +769,103 @@ export function calculateSplitAllocations(
     });
   }
   return { plans, allocatedTotal: allocated, unallocated: totalAmountKobo - allocated };
+}
+
+// ---------- Wallet management ----------
+
+export async function getOrCreateWallet(userId: string) {
+  return prisma.wallet.upsert({
+    where: { userId },
+    create: { userId, currency: "NGN", status: "ACTIVE" },
+    update: {},
+  });
+}
+
+export async function getWalletSummary(userId: string) {
+  const wallet = await getOrCreateWallet(userId);
+  const ledgerAccount = await prisma.ledgerAccount.findUnique({ where: { code: `USER_WALLET_NGN:${userId}` } });
+  let balanceKobo = 0n;
+  if (ledgerAccount) {
+    const entries = await prisma.ledgerEntry.findMany({ where: { accountId: ledgerAccount.id } });
+    for (const entry of entries) {
+      if (entry.direction === "CREDIT") balanceKobo += entry.amountKobo;
+      else balanceKobo -= entry.amountKobo;
+    }
+  }
+  return { wallet, balanceKobo: balanceKobo.toString() };
+}
+
+export async function updateWalletName(userId: string, name: string) {
+  if (!name.trim()) throw new PaymentServiceError("INVALID_WALLET", "Wallet name is required.", 400);
+  const wallet = await getOrCreateWallet(userId);
+  return prisma.wallet.update({ where: { id: wallet.id }, data: { walletName: name.trim() } });
+}
+
+export async function listWalletTransactions(userId: string, limit = 50, offset = 0) {
+  const ledgerAccount = await prisma.ledgerAccount.findUnique({ where: { code: `USER_WALLET_NGN:${userId}` } });
+  if (!ledgerAccount) return { transactions: [], total: 0 };
+  const [entries, total] = await Promise.all([
+    prisma.ledgerEntry.findMany({
+      where: { accountId: ledgerAccount.id },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+      include: { transaction: true },
+    }),
+    prisma.ledgerEntry.count({ where: { accountId: ledgerAccount.id } }),
+  ]);
+  return {
+    transactions: entries.map((e) => ({
+      id: e.id,
+      transactionId: e.transactionId,
+      reference: e.transaction.reference,
+      type: e.transaction.type,
+      status: e.transaction.status,
+      amountKobo: e.amountKobo.toString(),
+      direction: e.direction,
+      description: e.description,
+      createdAt: e.createdAt,
+    })),
+    total,
+  };
+}
+
+// ---------- Transactions ----------
+
+export async function listTransactions(userId: string, limit = 50, offset = 0) {
+  const account = await prisma.collectionAccount.findUnique({ where: { userId } });
+  if (!account) return { transactions: [], total: 0 };
+  const [payments, total] = await Promise.all([
+    prisma.payment.findMany({
+      where: { collectionAccountId: account.id },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      skip: offset,
+    }),
+    prisma.payment.count({ where: { collectionAccountId: account.id } }),
+  ]);
+  return {
+    transactions: payments.map((p) => ({
+      id: p.id,
+      provider: p.provider,
+      providerReference: p.providerReference,
+      amountKobo: p.amountKobo.toString(),
+      status: p.status,
+      paidAt: p.paidAt,
+      createdAt: p.createdAt,
+    })),
+    total,
+  };
+}
+
+// ---------- Split rule validation enhancement ----------
+
+export async function validatePercentageAllocation(userId: string, excludeId?: string) {
+  const rules = await prisma.splitRule.findMany({ where: { userId, isActive: true, type: "PERCENTAGE" } });
+  let total = 0;
+  for (const r of rules) {
+    if (excludeId && r.id === excludeId) continue;
+    total += r.percentageBasisPoints ?? 0;
+  }
+  return total;
 }

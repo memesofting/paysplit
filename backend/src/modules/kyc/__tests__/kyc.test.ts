@@ -427,6 +427,16 @@ after(async () => {
     });
   }
 
+  await prisma.collectionAccount.deleteMany({
+    where: {
+      user: {
+        email: {
+          startsWith: TEST_PREFIX,
+        },
+      },
+    },
+  });
+
   await prisma.user.deleteMany({
     where: {
       email: {

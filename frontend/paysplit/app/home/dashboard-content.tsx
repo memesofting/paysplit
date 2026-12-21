@@ -1,17 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Logo } from "@/components/brand/logo";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/components/ui/button";
+import { paymentsApi } from "@/lib/api";
+import { ApiError } from "@/lib/api/error";
+import type { VirtualAccount } from "@/lib/api/types";
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/home", active: true },
-  { label: "Transactions", href: null, comingSoon: true },
-  { label: "Destination", href: null, comingSoon: true },
-  { label: "Split Rules", href: null, comingSoon: true },
+  { label: "Transactions", href: "/transactions" },
+  { label: "Wallets", href: "/wallets" },
+  { label: "Split Rules", href: "/split-rules" },
 ];
 
 function NavItem({
@@ -51,8 +57,52 @@ function NavItem({
   );
 }
 
+type AccountState =
+  | { phase: "loading" }
+  | { phase: "ready"; account: VirtualAccount | null }
+  | { phase: "error"; message: string };
+
 export function DashboardContent() {
   const { user } = useAuth();
+  const [accountState, setAccountState] = useState<AccountState>({ phase: "loading" });
+  const [provisionError, setProvisionError] = useState<string | null>(null);
+  const [walletSummary, setWalletSummary] = useState<any>(null);
+  const [splitRules, setSplitRules] = useState<any[]>([]);
+  const [recentTx, setRecentTx] = useState<any[]>([]);
+
+  const loadAccount = async () => {
+    setAccountState({ phase: "loading" });
+    try {
+      const res = await paymentsApi.getVirtualAccount();
+      if (res.account?.status === "NOT_ASSIGNED" || !res.account) {
+        try {
+          const provisioned = await paymentsApi.requestVirtualAccount();
+          setProvisionError(null);
+          setAccountState({ phase: "ready", account: provisioned.account });
+        } catch (error: unknown) {
+          setProvisionError(error instanceof ApiError ? error.message : "Account provisioning failed.");
+          setAccountState({ phase: "ready", account: res.account });
+        }
+      } else {
+        setAccountState({ phase: "ready", account: res.account });
+      }
+      try { setWalletSummary(await paymentsApi.getWallet()); } catch {}
+      try { setSplitRules((await paymentsApi.listSplitRules()).rules); } catch {}
+      try { setRecentTx((await paymentsApi.getTransactions()).transactions.slice(0, 5)); } catch {}
+    } catch (error: unknown) {
+      setAccountState({
+        phase: "error",
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "We couldn't load your salary account. Please try again.",
+      });
+    }
+  };
+
+  useEffect(() => {
+    void loadAccount();
+  }, []);
 
   if (!user) return null;
 
@@ -135,15 +185,59 @@ export function DashboardContent() {
                   <CardTitle className="text-base">Salary account</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <EmptyState
-                    title="No salary account yet"
-                    description="Complete identity verification and request a collection account to see your salary details."
-                    action={
-                      <ButtonLink href="/onboarding/kyc" size="sm">
-                        Verify identity
-                      </ButtonLink>
-                    }
-                  />
+                  {accountState.phase === "loading" ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Spinner size="lg" />
+                    </div>
+                  ) : accountState.phase === "error" ? (
+                    <EmptyState
+                      title="Could not load salary account"
+                      description={accountState.message}
+                      action={
+                        <Button size="sm" onClick={() => void loadAccount()}>
+                          Retry
+                        </Button>
+                      }
+                    />
+                  ) : accountState.account && accountState.account.status !== "FAILED" && accountState.account.accountNumber ? (
+                    <div className="space-y-2">
+                      <p className="text-sm text-ink">
+                        <span className="font-medium">Account number:</span>{" "}
+                        {accountState.account.accountNumber}
+                      </p>
+                      <p className="text-sm text-ink">
+                        <span className="font-medium">Account name:</span>{" "}
+                        {accountState.account.accountName}
+                      </p>
+                      <p className="text-sm text-ink">
+                        <span className="font-medium">Bank name:</span>{" "}
+                        {accountState.account.bankName}
+                      </p>
+                      <p className="text-sm text-ink-muted">
+                        Status: {accountState.account.status}
+                      </p>
+                    </div>
+                  ) : accountState.account?.status === "FAILED" ? (
+                    <EmptyState
+                      title="Account provisioning failed"
+                      description={provisionError ?? "We couldn't create your salary account. Please retry."}
+                      action={
+                        <Button size="sm" onClick={() => void loadAccount()}>
+                          Retry
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <EmptyState
+                      title="No salary account yet"
+                      description="Your salary collection account will be created automatically after identity verification is complete."
+                      action={
+                        <ButtonLink href="/onboarding/kyc" size="sm">
+                          Verify identity
+                        </ButtonLink>
+                      }
+                    />
+                  )}
                 </CardContent>
               </Card>
 
@@ -152,10 +246,15 @@ export function DashboardContent() {
                   <CardTitle className="text-base">Wallets</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <EmptyState
-                    title="No wallets yet"
-                    description="Create wallets to partition your salary once setup is available."
-                  />
+                  {walletSummary ? (
+                    <div className="space-y-2">
+                      <p className="text-sm text-ink"><span className="font-medium">{walletSummary.wallet.walletName}</span></p>
+                      <p className="text-sm text-ink">Balance: {(Number(walletSummary.balanceKobo) / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN" })}</p>
+                      <ButtonLink href="/wallets" size="sm">Manage</ButtonLink>
+                    </div>
+                  ) : (
+                    <EmptyState title="No wallets yet" description="Your wallet will appear here." />
+                  )}
                 </CardContent>
               </Card>
 
@@ -164,10 +263,14 @@ export function DashboardContent() {
                   <CardTitle className="text-base">Split rules</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <EmptyState
-                    title="No split rules yet"
-                    description="Define how your salary should be split between savings and beneficiaries."
-                  />
+                  {splitRules.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-sm text-ink">{splitRules.length} rule(s) configured.</p>
+                      <ButtonLink href="/split-rules" size="sm">Manage</ButtonLink>
+                    </div>
+                  ) : (
+                    <EmptyState title="No split rules yet" description="Define how your salary should be split." action={<ButtonLink href="/split-rules" size="sm">Create rule</ButtonLink>} />
+                  )}
                 </CardContent>
               </Card>
             </section>
@@ -178,10 +281,17 @@ export function DashboardContent() {
                   <CardTitle className="text-base">Recent activity</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <EmptyState
-                    title="No activity yet"
-                    description="Transactions and split executions will appear here as they happen."
-                  />
+                  {recentTx.length > 0 ? (
+                    <ul className="space-y-2">
+                      {recentTx.map((t: any) => (
+                        <li key={t.id} className="text-sm text-ink">
+                          {t.provider} · {(Number(t.amountKobo) / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN" })} · {t.status}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState title="No activity yet" description="Transactions will appear here as they happen." />
+                  )}
                 </CardContent>
               </Card>
             </section>
