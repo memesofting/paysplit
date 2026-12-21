@@ -1,7 +1,9 @@
 import type { Request, Response } from "express";
 import { PaystackRequestError } from "../../integrations/paystack/paystack.client.js";
 import { HepaidRequestError } from "../../integrations/hepaid/hepaid.client.js";
-import { PaymentServiceError, getVirtualAccount, requestVirtualAccount, listBeneficiaries, createBeneficiary, getBeneficiary, deleteBeneficiary, listSplitRules, createSplitRule, updateSplitRule, deleteSplitRule } from "./payment.service.js";
+import { MonnifyRequestError } from "../../integrations/monnify/monnify.adapter.js";
+import { prisma } from "../../config/db.js";
+import { PaymentServiceError, getVirtualAccount, requestVirtualAccount, listBeneficiaries, createBeneficiary, getBeneficiary, deleteBeneficiary, listSplitRules, createSplitRule, updateSplitRule, deleteSplitRule, getWalletSummary, updateWalletName, listWalletTransactions, listTransactions } from "./payment.service.js";
 
 export async function requestVirtualAccountController(req: Request, res: Response): Promise<void> {
   if (!req.auth) {
@@ -29,6 +31,10 @@ export async function requestVirtualAccountController(req: Request, res: Respons
       res.status(error.statusCode >= 500 ? 502 : 400).json({ status: "error", message: error.message });
       return;
     }
+    if (error instanceof MonnifyRequestError) {
+      res.status(error.statusCode >= 500 ? 502 : 400).json({ status: "error", code: error.providerCode ?? undefined, message: error.providerMessage ?? error.message });
+      return;
+    }
     console.error("Virtual account assignment error:", error);
     res.status(500).json({ status: "error", message: "Unable to assign virtual account." });
   }
@@ -40,7 +46,28 @@ export async function getVirtualAccountController(req: Request, res: Response): 
     return;
   }
   try {
-    const account = await getVirtualAccount(req.auth.user.id);
+    const userId = req.auth.user.id;
+    let account = await getVirtualAccount(userId);
+
+    // Reconciliation: if a KYC-verified user has no collection account,
+    // automatically trigger provisioning so existing verified users are covered.
+    if (!account) {
+      try {
+        const latestKyc = await prisma.kYCVerification.findFirst({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          select: { status: true },
+        });
+        if (latestKyc && latestKyc.status === "VERIFIED") {
+          await requestVirtualAccount(userId);
+          account = await getVirtualAccount(userId);
+        }
+      } catch (provError: unknown) {
+        console.error("Auto-provisioning on retrieval failed:", provError);
+        // Fall through to return the current state.
+      }
+    }
+
     res.status(200).json({
       status: "success",
       data: { account: account ? { ...account, status: account.status } : { status: "NOT_ASSIGNED" } },
@@ -158,5 +185,55 @@ export async function deleteSplitRuleController(req: Request, res: Response): Pr
     if (error instanceof PaymentServiceError) { res.status(error.statusCode).json({ status: "error", code: error.code, message: error.message }); return; }
     console.error("Split rule delete error:", error);
     res.status(500).json({ status: "error", message: "Unable to delete split rule." });
+  }
+}
+
+// ---------- Wallets ----------
+
+export async function getWalletController(req: Request, res: Response): Promise<void> {
+  if (!req.auth) { res.status(401).json({ status: "error", message: "Authentication required." }); return; }
+  try {
+    const data = await getWalletSummary(req.auth.user.id);
+    res.status(200).json({ status: "success", data });
+  } catch (error: unknown) {
+    console.error("Wallet get error:", error);
+    res.status(500).json({ status: "error", message: "Unable to load wallet." });
+  }
+}
+
+export async function updateWalletController(req: Request, res: Response): Promise<void> {
+  if (!req.auth) { res.status(401).json({ status: "error", message: "Authentication required." }); return; }
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const wallet = await updateWalletName(req.auth.user.id, String(body.name ?? ""));
+    res.status(200).json({ status: "success", data: { wallet } });
+  } catch (error: unknown) {
+    if (error instanceof PaymentServiceError) { res.status(error.statusCode).json({ status: "error", code: error.code, message: error.message }); return; }
+    console.error("Wallet update error:", error);
+    res.status(500).json({ status: "error", message: "Unable to update wallet." });
+  }
+}
+
+export async function listWalletTransactionsController(req: Request, res: Response): Promise<void> {
+  if (!req.auth) { res.status(401).json({ status: "error", message: "Authentication required." }); return; }
+  try {
+    const data = await listWalletTransactions(req.auth.user.id);
+    res.status(200).json({ status: "success", data });
+  } catch (error: unknown) {
+    console.error("Wallet transactions error:", error);
+    res.status(500).json({ status: "error", message: "Unable to load wallet transactions." });
+  }
+}
+
+// ---------- Transactions ----------
+
+export async function listTransactionsController(req: Request, res: Response): Promise<void> {
+  if (!req.auth) { res.status(401).json({ status: "error", message: "Authentication required." }); return; }
+  try {
+    const data = await listTransactions(req.auth.user.id);
+    res.status(200).json({ status: "success", data });
+  } catch (error: unknown) {
+    console.error("Transactions list error:", error);
+    res.status(500).json({ status: "error", message: "Unable to load transactions." });
   }
 }

@@ -1,5 +1,5 @@
 import { API_BASE_URL, API_ROUTES } from "./config";
-import { apiGet, apiPost, type ApiRequestOptions } from "./core";
+import { apiDelete, apiGet, apiPatch, apiPost, type ApiRequestOptions } from "./core";
 import type {
   AuthResponse,
   HealthResponse,
@@ -7,8 +7,14 @@ import type {
   LoginInput,
   RegisterInput,
   RegisterResponse,
+  SplitRule,
   StartKycResponse,
+  Transaction,
+  TransactionsResponse,
   VirtualAccountResponse,
+  Wallet,
+  WalletSummary,
+  WalletTransactionsResponse,
 } from "./types";
 
 type RequestOptions = Pick<ApiRequestOptions, "signal" | "timeoutMs">;
@@ -63,6 +69,89 @@ export const paymentsApi = {
     return apiGet<VirtualAccountResponse>(
       API_BASE_URL,
       API_ROUTES.payments.virtualAccount,
+      options,
+    );
+  },
+
+  getWallet(options?: RequestOptions) {
+    return apiGet<WalletSummary>(API_BASE_URL, API_ROUTES.payments.wallet, options);
+  },
+
+  updateWallet(name: string, options?: RequestOptions) {
+    return apiPatch<Wallet>(API_BASE_URL, API_ROUTES.payments.wallet, {
+      ...options,
+      body: { name },
+    });
+  },
+
+  getWalletTransactions(options?: RequestOptions) {
+    return apiGet<WalletTransactionsResponse>(
+      API_BASE_URL,
+      API_ROUTES.payments.walletTransactions,
+      options,
+    );
+  },
+
+  getTransactions(options?: RequestOptions) {
+    return apiGet<TransactionsResponse>(
+      API_BASE_URL,
+      API_ROUTES.payments.transactions,
+      options,
+    );
+  },
+
+  listBeneficiaries(options?: RequestOptions) {
+    return apiGet<{ beneficiaries: any[] }>(
+      API_BASE_URL,
+      API_ROUTES.payments.beneficiaries,
+      options,
+    );
+  },
+
+  createBeneficiary(input: any, options?: RequestOptions) {
+    return apiPost<{ beneficiary: any }>(
+      API_BASE_URL,
+      API_ROUTES.payments.beneficiaries,
+      { ...options, body: input },
+    );
+  },
+
+  deleteBeneficiary(id: string, options?: RequestOptions) {
+    return apiDelete<{ deleted: boolean }>(
+      API_BASE_URL,
+      `/api/payments/beneficiaries/${id}`,
+      options,
+    );
+  },
+
+  listSplitRules(options?: RequestOptions) {
+    return apiGet<{ rules: SplitRule[] }>(
+      API_BASE_URL,
+      API_ROUTES.payments.splitRules,
+      options,
+    );
+  },
+
+  createSplitRule(input: any, options?: RequestOptions) {
+    return apiPost<{ rule: SplitRule }>(
+      API_BASE_URL,
+      API_ROUTES.payments.splitRules,
+      { ...options, body: input },
+    );
+  },
+
+  updateSplitRule(id: string, input: any, options?: RequestOptions) {
+    return apiPatch<{ rule: SplitRule }>(
+      API_BASE_URL,
+      `/api/payments/split-rules/${id}`,
+      { ...options, body: input },
+    );
+  },
+
+  deleteSplitRule(id: string, options?: RequestOptions) {
+    return apiDelete<{ deleted: boolean }>(
+      API_BASE_URL,
+      `/api/payments/split-rules/${id}`,
       options,
     );
   },

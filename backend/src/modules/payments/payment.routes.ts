@@ -11,6 +11,10 @@ import {
   createSplitRuleController,
   updateSplitRuleController,
   deleteSplitRuleController,
+  getWalletController,
+  updateWalletController,
+  listWalletTransactionsController,
+  listTransactionsController,
 } from "./payment.controller.js";
 
 const paymentRouter = Router();
@@ -26,5 +30,11 @@ paymentRouter.get("/split-rules", authenticate, listSplitRulesController);
 paymentRouter.post("/split-rules", authenticate, createSplitRuleController);
 paymentRouter.patch("/split-rules/:id", authenticate, updateSplitRuleController);
 paymentRouter.delete("/split-rules/:id", authenticate, deleteSplitRuleController);
+
+paymentRouter.get("/wallet", authenticate, getWalletController);
+paymentRouter.patch("/wallet", authenticate, updateWalletController);
+paymentRouter.get("/wallet/transactions", authenticate, listWalletTransactionsController);
+
+paymentRouter.get("/transactions", authenticate, listTransactionsController);
 
 export default paymentRouter;

@@ -1,6 +1,7 @@
 import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../config/db.js";
 import { diditProvider } from "../../integrations/didit/didit.adapter.js";
+import { requestVirtualAccount } from "../payments/payment.service.js";
 import { ProviderRequestError, type NormalizedKycStatus, type ProviderWebhookEvent, type ProviderWebhookHeaders } from "./kyc.provider.js";
 import { safeKycStartSelect, safeKycStatusSelect, type SafeKycStart, type SafeKycStatus } from "./kyc.types.js";
 
@@ -171,6 +172,7 @@ export async function processDiditWebhook(input: ProcessDiditWebhookInput): Prom
   // payload is trusted or any database write is attempted.
   const event = await diditProvider.handleWebhook(input);
 
+  let verifiedUserId: string | null = null;
   try {
     const result = await prisma.$transaction(async (transaction) => {
       const duplicate = await transaction.webhookEvent.findUnique({
@@ -319,6 +321,13 @@ export async function processDiditWebhook(input: ProcessDiditWebhookInput): Prom
         failureReason,
       };
 
+      const kycBecameVerified =
+        event.status === "VERIFIED" && kyc.status !== "VERIFIED";
+
+      if (kycBecameVerified) {
+        verifiedUserId = kyc.userId;
+      }
+
       if (event.status === "VERIFIED") {
         updateData.verifiedAt =
           kyc.status === "VERIFIED" ? (kyc.verifiedAt ?? now) : now;
@@ -361,6 +370,19 @@ export async function processDiditWebhook(input: ProcessDiditWebhookInput): Prom
         reason: null,
       };
     });
+
+    // Auto-provision collection account after KYC verification succeeds.
+    // This runs outside the transaction so provider calls don't lock DB rows.
+    if (result.outcome === "processed" && result.status === "VERIFIED") {
+      try {
+        if (verifiedUserId) {
+          await requestVirtualAccount(verifiedUserId);
+        }
+      } catch (provError) {
+        console.error("Auto-provisioning failed after KYC verification:", provError);
+        // Do not fail the webhook; provisioning can retry later.
+      }
+    }
 
     console.info(
       `Didit webhook ${result.outcome}: event=${event.eventId} type=${event.eventType} status=${event.providerStatus ?? "none"}`,

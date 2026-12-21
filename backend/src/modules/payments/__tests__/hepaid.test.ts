@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 process.env.NODE_ENV = "test";
-process.env.PAYMENT_PROVIDER = "hepaid";
+process.env.PAYMENT_PROVIDER = "monnify";
 process.env.HEPAID_SECRET_KEY = "hp_test_sk_hepaid-test-secret";
 process.env.HEPAID_BASE_URL = "";
 process.env.HEPAID_WEBHOOK_SECRET = "whsec_hepaid-test-secret";
@@ -64,12 +64,12 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test("HePaid is the default payment provider", () => {
-  // When PAYMENT_PROVIDER is unset, defaults to hepaid
+test("Monnify is the default payment provider", () => {
+  // When PAYMENT_PROVIDER is unset, defaults to monnify
   delete process.env.PAYMENT_PROVIDER;
-  // Re-import not possible; check via env module already loaded with hepaid
-  assert.equal(getPaymentProvider(), "hepaid");
-  process.env.PAYMENT_PROVIDER = "hepaid";
+  // Re-import not possible; check via env module already loaded with monnify
+  assert.equal(getPaymentProvider(), "monnify");
+  process.env.PAYMENT_PROVIDER = "monnify";
 });
 
 test("HePaid signature verification accepts valid signature", async () => {

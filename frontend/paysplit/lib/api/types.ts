@@ -133,6 +133,73 @@ export type VirtualAccountResponse = {
   account: VirtualAccount;
 };
 
+/* Wallets ----------------------------------------------------------------- */
+
+export type Wallet = {
+  id: string;
+  walletName: string;
+  currency: Currency;
+  status: FinancialAccountStatus;
+};
+
+export type WalletSummary = {
+  wallet: Wallet;
+  balanceKobo: string;
+};
+
+export type WalletTransaction = {
+  id: string;
+  transactionId: string;
+  reference: string;
+  type: string;
+  status: string;
+  amountKobo: string;
+  direction: string;
+  description: string | null;
+  createdAt: string;
+};
+
+export type WalletTransactionsResponse = {
+  transactions: WalletTransaction[];
+  total: number;
+};
+
+/* Transactions ------------------------------------------------------------ */
+
+export type Transaction = {
+  id: string;
+  provider: string;
+  providerReference: string;
+  amountKobo: string;
+  status: string;
+  paidAt: string | null;
+  createdAt: string;
+};
+
+export type TransactionsResponse = {
+  transactions: Transaction[];
+  total: number;
+};
+
+/* Split rules ------------------------------------------------------------- */
+
+export type SplitRule = {
+  id: string;
+  name: string;
+  type: "PERCENTAGE" | "FIXED";
+  destination: "SAVINGS" | "BENEFICIARY";
+  amountKobo: string | null;
+  percentageBasisPoints: number | null;
+  beneficiaryId: string | null;
+  priority: number;
+  isActive: boolean;
+  beneficiary?: {
+    id: string;
+    accountName: string;
+    bankName: string;
+  } | null;
+};
+
 /* Health ------------------------------------------------------------------ */
 
 export type HealthResponse = {

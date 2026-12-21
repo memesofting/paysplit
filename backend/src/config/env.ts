@@ -5,8 +5,8 @@ const DEFAULT_DIDIT_BASE_URL = "https://verification.didit.me";
 const DEFAULT_DIDIT_TIMEOUT_MS = 10_000;
 const DEFAULT_PAYSTACK_BASE_URL = "https://api.paystack.co";
 const DEFAULT_PAYSTACK_TIMEOUT_MS = 10_000;
-const DEFAULT_HEPAID_BASE_URL = "https://hepaid-be-dev-14573850302.europe-west1.run.app/v1";
-const DEFAULT_HEPAID_TIMEOUT_MS = 10_000;
+const DEFAULT_MONNIFY_BASE_URL = "https://sandbox.monnify.com";
+const DEFAULT_MONNIFY_TIMEOUT_MS = 10_000;
 
 export type SmtpConfig = {
   host: string;
@@ -70,6 +70,14 @@ export type PaystackConfig = {
 
 export type HepaidConfig = {
   secretKey: string;
+  baseUrl: string;
+  webhookSecret: string;
+};
+
+export type MonnifyConfig = {
+  apiKey: string;
+  secretKey: string;
+  contractCode: string;
   baseUrl: string;
   webhookSecret: string;
 };
@@ -172,13 +180,6 @@ export function getPaystackConfig(): PaystackConfig {
   };
 }
 
-/**
- * Returns the configured payment provider. Defaults to "hepaid".
- */
-export function getPaymentProvider(): "hepaid" | "paystack" {
-  const value = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
-  return value === "paystack" ? "paystack" : "hepaid";
-}
 
 /**
  * Returns the server-side HePaid configuration. Secrets are never logged or
@@ -187,13 +188,45 @@ export function getPaymentProvider(): "hepaid" | "paystack" {
 export function getHepaidConfig(): HepaidConfig {
   return {
     secretKey: requireEnv("HEPAID_SECRET_KEY"),
-    baseUrl: normalizeUrl("HEPAID_BASE_URL", process.env.HEPAID_BASE_URL?.trim() || DEFAULT_HEPAID_BASE_URL),
+    baseUrl: normalizeUrl("HEPAID_BASE_URL", process.env.HEPAID_BASE_URL?.trim() || "https://hepaid-be-dev-14573850302.europe-west1.run.app/v1"),
     webhookSecret: requireEnv("HEPAID_WEBHOOK_SECRET"),
   };
 }
 
 export function getHepaidTimeoutMs(): number {
-  return Math.floor(parsePositiveNumber(process.env.HEPAID_TIMEOUT_MS, DEFAULT_HEPAID_TIMEOUT_MS));
+  return Math.floor(parsePositiveNumber(process.env.HEPAID_TIMEOUT_MS, 10000));
+}
+
+/**
+ * Returns the configured payment provider. Defaults to "monnify".
+ * Supported values: "monnify", "paystack".
+ */
+export function getPaymentProvider(): "monnify" | "paystack" {
+  const value = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
+  return value === "paystack" ? "paystack" : "monnify";
+}
+
+export function getMonnifyEnv(): "production" | "sandbox" {
+  const value = process.env.MONNIFY_ENV?.trim().toLowerCase();
+  return value === "production" ? "production" : "sandbox";
+}
+
+/**
+ * Returns the server-side Monnify configuration. Secrets are never logged or
+ * returned to clients.
+ */
+export function getMonnifyConfig(): MonnifyConfig {
+  return {
+    apiKey: requireEnv("MONNIFY_API_KEY"),
+    secretKey: requireEnv("MONNIFY_SECRET_KEY"),
+    contractCode: requireEnv("MONNIFY_CONTRACT_CODE"),
+    baseUrl: normalizeUrl("MONNIFY_BASE_URL", process.env.MONNIFY_BASE_URL?.trim() || DEFAULT_MONNIFY_BASE_URL),
+    webhookSecret: process.env.MONNIFY_WEBHOOK_SECRET?.trim() || process.env.MONNIFY_SECRET_KEY?.trim() || "",
+  };
+}
+
+export function getMonnifyTimeoutMs(): number {
+  return Math.floor(parsePositiveNumber(process.env.MONNIFY_TIMEOUT_MS, DEFAULT_MONNIFY_TIMEOUT_MS));
 }
 
 /**
