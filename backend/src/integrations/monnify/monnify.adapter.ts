@@ -27,8 +27,8 @@ export async function createMonnifyReservedAccount(input: {
   });
   if (
     existingAccount &&
-    (existingAccount.status === "ACTIVE" || existingAccount.status === "PENDING") &&
     existingAccount.provider === "MONNIFY" &&
+    (existingAccount.status === "ACTIVE" || existingAccount.status === "PENDING") &&
     existingAccount.accountNumber
   ) {
     const account: MonnifyReservedAccountResponse = {

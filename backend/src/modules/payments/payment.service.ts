@@ -176,11 +176,17 @@ async function requestMonnifyVirtualAccount(userId: string) {
   if (existing?.status === "ACTIVE" && existing.accountNumber) return { account: existing, reused: true };
   if (existing?.status === "PENDING" && existing.accountNumber) return { account: existing, reused: true };
 
+  // If an existing FAILED record has no account details, reuse it for retry.
+  // Do not clear its fields (they are already null/empty).
   let pending;
   try {
-    pending = existing
-      ? await prisma.collectionAccount.update({ where: { id: existing.id }, data: { status: "PENDING", provider: "MONNIFY", accountNumber: null, accountName: null, bankName: null, bankCode: null } })
-      : await prisma.collectionAccount.create({ data: { userId, provider: "MONNIFY", status: "PENDING" } });
+    if (existing?.status === "FAILED" && existing.provider === "MONNIFY" && !existing.accountNumber) {
+      pending = await prisma.collectionAccount.update({ where: { id: existing.id }, data: { status: "PENDING" } });
+    } else {
+      pending = existing
+        ? await prisma.collectionAccount.update({ where: { id: existing.id }, data: { status: "PENDING", provider: "MONNIFY", accountNumber: null, accountName: null, bankName: null, bankCode: null } })
+        : await prisma.collectionAccount.create({ data: { userId, provider: "MONNIFY", status: "PENDING" } });
+    }
   } catch (error: unknown) {
     if (!isUniqueError(error)) {
       throw error;
@@ -192,6 +198,7 @@ async function requestMonnifyVirtualAccount(userId: string) {
     if (raced.status === "ACTIVE" || raced.status === "PENDING") {
       return { account: raced, reused: true };
     }
+    // Reuse the record for retry by setting status to PENDING.
     pending = await prisma.collectionAccount.update({ where: { id: raced.id }, data: { status: "PENDING" } });
   }
 
@@ -221,6 +228,14 @@ async function requestMonnifyVirtualAccount(userId: string) {
     return { account: updated, reused: false, providerPending: status !== "ACTIVE" };
   } catch (error: unknown) {
     await prisma.collectionAccount.update({ where: { id: pending.id }, data: { status: "FAILED" } });
+    if (process.env.NODE_ENV === "development" && error instanceof MonnifyRequestError) {
+      console.error("Monnify provisioning failed:", {
+        operation: error.operation,
+        statusCode: error.statusCode,
+        providerCode: error.providerCode,
+        providerMessage: error.providerMessage,
+      });
+    }
     throw error;
   }
 }

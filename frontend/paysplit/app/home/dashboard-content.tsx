@@ -83,6 +83,17 @@ export function DashboardContent() {
           setProvisionError(error instanceof ApiError ? error.message : "Account provisioning failed.");
           setAccountState({ phase: "ready", account: res.account });
         }
+      } else if (res.account?.status === "FAILED") {
+        // Retry provisioning for a failed record. The backend reuses the
+        // existing record instead of creating a new one.
+        try {
+          const provisioned = await paymentsApi.requestVirtualAccount();
+          setProvisionError(null);
+          setAccountState({ phase: "ready", account: provisioned.account });
+        } catch (error: unknown) {
+          setProvisionError(error instanceof ApiError ? error.message : "Account provisioning failed.");
+          setAccountState({ phase: "ready", account: res.account });
+        }
       } else {
         setAccountState({ phase: "ready", account: res.account });
       }
@@ -207,16 +218,26 @@ export function DashboardContent() {
                       </p>
                       <p className="text-sm text-ink">
                         <span className="font-medium">Account name:</span>{" "}
-                        {accountState.account.accountName}
+                        {accountState.account.accountName ?? ""}
                       </p>
                       <p className="text-sm text-ink">
                         <span className="font-medium">Bank name:</span>{" "}
-                        {accountState.account.bankName}
+                        {accountState.account.bankName ?? ""}
                       </p>
                       <p className="text-sm text-ink-muted">
                         Status: {accountState.account.status}
                       </p>
                     </div>
+                  ) : accountState.account?.status === "PENDING" ? (
+                    <EmptyState
+                      title="Provisioning in progress"
+                      description="Your salary account is being created. Please wait a moment and refresh."
+                      action={
+                        <Button size="sm" onClick={() => void loadAccount()}>
+                          Refresh
+                        </Button>
+                      }
+                    />
                   ) : accountState.account?.status === "FAILED" ? (
                     <EmptyState
                       title="Account provisioning failed"
