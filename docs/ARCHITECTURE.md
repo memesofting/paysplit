@@ -20,6 +20,10 @@ flowchart TD
     DiditAdapter --> Didit[Didit hosted API]
     Didit -->|signed webhook| Express
 
+    Payments --> MonnifyAdapter[Monnify adapter]
+    MonnifyAdapter --> Monnify[Monnify API]
+    Monnify -->|signed webhook| Express
+
     Payments --> PaystackAdapter[Paystack adapter]
     PaystackAdapter --> Paystack[Paystack API]
     Paystack -->|signed webhook| Express
@@ -37,14 +41,15 @@ The browser sends `credentials: "include"`; the server sets an HTTP-only session
 
 - `modules/auth`: registration, login, logout, email verification, sessions
 - `modules/kyc`: Didit session/status orchestration and signed webhook processing
-- `modules/payments`: virtual-account orchestration and Paystack charge posting
+- `modules/payments`: reserved account, wallet, beneficiary, split-rule, and transaction APIs
 - `integrations/didit`: provider HTTP client and adapter
-- `integrations/paystack`: provider HTTP client, dedicated-account adapter, and signature verification
+- `integrations/monnify`: Monnify HTTP client, reserved account adapter, and types
+- `integrations/paystack`: Paystack HTTP client, dedicated-account adapter, and signature verification
 - `middleware`: authentication and financial KYC guard
 
 ## 4. Database architecture
 
-Prisma defines PostgreSQL models in split source files and generated Prisma artifacts. Transactions provide consistency for user registration, KYC webhook updates, and Paystack charge posting. Unique constraints enforce provider/session, provider/reference, and per-user account keys.
+Prisma defines PostgreSQL models in split source files and generated Prisma artifacts. Transactions provide consistency for user registration, KYC webhook updates, and provider charge posting. Unique constraints enforce provider/session, provider/reference, and per-user account keys.
 
 ## 5. Authentication flow
 
@@ -85,7 +90,7 @@ sequenceDiagram
     API->>DB: Verify signature, deduplicate, update latest state
 ```
 
-The latest KYC record must be `VERIFIED` before the financial KYC middleware permits DVA assignment.
+The latest KYC record must be `VERIFIED` before the financial KYC middleware permits reserved account assignment.
 
 ## 8. Payment and collection-account flow
 
@@ -93,23 +98,22 @@ The latest KYC record must be `VERIFIED` before the financial KYC middleware per
 sequenceDiagram
     participant Browser
     participant API
-    participant Paystack
+    participant Monnify
     participant DB
 
     Browser->>API: POST /api/payments/virtual-account
-    API->>DB: Auth, email, KYC, profile checks
-    API->>Paystack: Customer lookup/create
-    API->>Paystack: Assign dedicated account
-    API->>DB: Save PENDING account/customer code
-    Paystack->>API: Signed assignment webhook
-    API->>DB: Activate account
+    API->>DB: Auth, KYC, profile checks
+    API->>Monnify: Create reserved account
+    API->>DB: Save PENDING account details
+    Monnify->>API: Signed credited webhook
+    API->>DB: Post ledger entries
 ```
 
 The assignment endpoint accepts no user identity or ownership in the request body. It derives the user from the session and database profile.
 
 ## 9. Incoming payment webhook flow
 
-A valid Paystack `charge.success` event is checked for:
+A valid provider charge event is checked for:
 
 - successful status
 - `NGN`
@@ -121,13 +125,15 @@ The transaction creates a salary-deposit ledger transaction, clearing debit, use
 
 ## 10. Wallet and ledger flow
 
-Only incoming salary deposits currently have a ledger implementation. The clearing account is an asset; the user wallet is a liability. The debit/credit pair balances to zero.
+Incoming salary deposits have a ledger implementation. The clearing account is an asset; the user wallet is a liability. The debit/credit pair balances to zero.
 
-The split and transfer models exist but no allocation or outgoing-transfer ledger flow is implemented.
+Wallet balance is computed by summing CREDIT minus DEBIT entries in the user's ledger account. Wallets are created automatically on the first incoming charge.
+
+Split and transfer models exist but no allocation or outgoing-transfer ledger flow is implemented.
 
 ## 11. Split allocation and execution
 
-Not implemented. The schema is ready for rule snapshots and allocations, but no code calculates or posts allocations.
+Split rule CRUD is implemented. A `calculateSplitAllocations` function exists for allocation planning. No execution endpoint posts allocations or transfers.
 
 ## 12. Scheduling architecture
 
@@ -135,9 +141,9 @@ Not implemented. There is no cron, scheduler, worker, queue, or recurring pay-cy
 
 ## 13. Provider boundaries
 
-KYC providers are represented by a `VerificationProvider` interface and normalized types. The Didit implementation is isolated in the integration and provider adapter. The payment service contains provider-neutral orchestration and provider-specific Paystack implementation in adapters. Vendor-specific identifiers are therefore contained from the API and frontend as much as currently possible.
+KYC providers are represented by a `VerificationProvider` interface and normalized types. The Didit implementation is isolated in the integration and provider adapter. The payment service contains provider-neutral orchestration and provider-specific Monnify/Paystack implementation in adapters. Vendor-specific identifiers are therefore contained from the API and frontend as much as currently possible.
 
-No alternate KYC or payment provider has been implemented.
+No alternate KYC provider has been implemented.
 
 ## 14. Security boundaries
 
@@ -157,7 +163,7 @@ No live deployment topology is verified. The intended separate services are:
 - Express backend
 - Managed/local PostgreSQL
 - Didit hosted flow and webhook endpoint
-- Paystack API and webhook endpoint
+- Monnify API and webhook endpoint
 - Resend email delivery
 
 No deployment manifests or public URLs are supplied in the repository.

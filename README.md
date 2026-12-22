@@ -1,8 +1,8 @@
 # PaySplit
 
-PaySplit is a fintech salary-splitting application for users who receive income into a collection account and want to allocate money to savings or beneficiaries. The repository combines a Next.js frontend with an Express/TypeScript backend, PostgreSQL through Prisma, Didit identity verification, Paystack dedicated virtual accounts, and signature-verified provider webhooks.
+PaySplit is a fintech salary-splitting application for users who receive income into a collection account and want to allocate money to savings or beneficiaries. The repository combines a Next.js frontend with an Express/TypeScript backend, PostgreSQL through Prisma, Didit identity verification, and Monnify reserved account creation. Paystack dedicated virtual accounts remain supported in the codebase as an alternative provider.
 
-The implemented flow currently covers account creation and login, email verification, Didit-hosted KYC, KYC-gated Paystack dedicated-account assignment, and posting confirmed Paystack deposits as double-entry ledger movements. Beneficiary setup, split execution, outgoing transfers, dashboards, statements, notifications, scheduling, reconciliation, and password recovery are not complete.
+The implemented flow currently covers account creation and login, email verification, Didit-hosted KYC, KYC-gated Monnify reserved account assignment, and posting confirmed provider deposits as double-entry ledger movements. Beneficiary setup, split execution, outgoing transfers, dashboards, statements, notifications, scheduling, reconciliation, and password recovery are not complete.
 
 ## Live application
 
@@ -11,7 +11,6 @@ The implemented flow currently covers account creation and login, email verifica
 | Frontend live URL | https://paysplit-tawny.vercel.app/ |
 | Backend/API base URL | https://paysplit-jy5f.onrender.com |
 | Demo video URL | Pending |
-
 
 ## Features
 
@@ -32,12 +31,11 @@ The implemented flow currently covers account creation and login, email verifica
 
 ### Collection account and payments
 
-- **Implemented and verified locally:** authenticated Paystack customer lookup/create, DVA assignment request, assignment webhooks, successful-charge webhooks, integer-kobo charge validation, and PostgreSQL payment/ledger posting.
-- **Partial:** DVA activation depends on Paystack webhooks and is therefore pending until the provider confirms it.
-- **Not verified externally:** live Paystack sandbox/DVA behavior requires provider credentials and a reachable webhook endpoint.
+- **Implemented and verified locally:** authenticated Monnify reserved account creation, sandbox configuration, webhook handling, successful charge processing, and NGN kobo ledger posting.
+- **Partial:** reserved account provisioning depends on Monnify webhooks and is therefore pending until the provider confirms it.
+- **Not verified externally:** live Monnify sandbox/reserved account behavior requires provider credentials and a reachable webhook endpoint.
 
-
-## Technology stack
+### Technology stack
 
 | Area | Technology |
 | --- | --- |
@@ -49,11 +47,10 @@ The implemented flow currently covers account creation and login, email verifica
 | Sessions | Signed random token stored as SHA-256 in PostgreSQL, HTTP-only cookie |
 | Validation | Zod 4.6.7 |
 | KYC | Didit hosted identity and liveness flow |
-| Payments | Paystack dedicated virtual accounts and webhooks |
+| Payments | Monnify reserved accounts and webhooks |
 | Email | Resend 6.10.0 |
 | Frontend package manager | pnpm 12.15.0 |
 | Backend package scripts | npm |
-| Testing | Node.js test runner through `tsx` |
 
 ## Architecture overview
 
@@ -70,19 +67,19 @@ flowchart LR
     Payments --> DB
     KYC -->|hosted session| Didit[Didit]
     Didit -->|signed webhook| API
-    Payments -->|DVA/customer API| Paystack[Paystack sandbox]
-    Paystack -->|signed webhook| API
+    Payments -->|reserved account API| Monnify[Monnify sandbox]
+    Monnify -->|signed webhook| API
     Auth --> Resend[Resend]
 ```
 
-Didit and Paystack are isolated behind KYC/payment provider modules and adapters. Wallet/ledger posting is implemented for successful Paystack charges, but split and transfer modules are absent.
+Didit and Monnify are isolated behind KYC/payment provider modules and adapters. Wallet/ledger posting is implemented for confirmed provider charges, but split and transfer modules are absent.
 
 ## Repository structure
 
 ```text
 frontend/paysplit/       Next.js application
 backend/src/modules/     Auth, KYC, and payment modules
-backend/src/integrations/ Didit and Paystack adapters/clients
+backend/src/integrations/ Didit and Monnify adapters/clients
 backend/src/middleware/  Authentication and financial-KYC guards
 backend/prisma/          Prisma schemas and migrations
 backend/src/generated/   Generated Prisma client
@@ -97,7 +94,7 @@ docs/                    Assessment and architecture documentation
 - PostgreSQL 17 for local database development
 - Docker with Docker Compose for the provided database service
 - A valid database URL
-- Optional sandbox accounts and credentials for Didit, Paystack, and Resend
+- Optional sandbox accounts and credentials for Didit, Monnify, and Resend
 
 ## Environment variables
 
@@ -187,16 +184,17 @@ The Next.js default development URL is `http://localhost:3000`.
 | `GET` | `/api/auth/me` | Yes | Return the current public user |
 | `POST` | `/api/kyc/start` | Yes | Start Didit hosted KYC |
 | `GET` | `/api/kyc/status` | Yes | Read current normalized KYC status |
-| `POST` | `/api/payments/virtual-account` | Yes + verified email + KYC | Assign a Paystack DVA |
+| `POST` | `/api/payments/virtual-account` | Yes + verified email + KYC | Request Monnify reserved account |
 | `GET` | `/api/payments/virtual-account` | Yes | Retrieve the user's collection account |
 | `POST` | `/api/webhooks/didit` | Signed webhook | Process Didit events |
+| `POST` | `/api/webhooks/monnify` | Signed webhook | Process Monnify events |
 | `POST` | `/api/webhooks/paystack` | Signed webhook | Process Paystack events |
 
 See [`backend/IMPLEMENTATION.md`](backend/IMPLEMENTATION.md) for details.
 
 ## Security
 
-Implemented protections include Argon2 password hashing, HTTP-only session cookies, database session revocation, active-user checks, CORS restricted to a configured origin, Zod validation, and provider signature verification. The financial KYC guard requires a verified email and latest verified Didit state. Paystack charges use integer kobo and exact-reference deduplication. Didit and Paystack webhook payloads are processed only after signature verification.
+Implemented protections include Argon2 password hashing, HTTP-only session cookies, database session revocation, active-user checks, CORS restricted to a configured origin, Zod validation, and provider signature verification. The financial KYC guard requires a verified email and latest verified Didit state. Monnify webhook payloads are processed only after signature verification.
 
 No application-wide rate limiting or general audit logging workflow is implemented. Password-reset secrets, provider credentials, and the raw session token are not exposed to the browser.
 
@@ -211,7 +209,7 @@ No application-wide rate limiting or general audit logging workflow is implement
 
 ## Deployment
 
-Both applications must be built and hosted separately, with PostgreSQL and provider webhook URLs reachable by Didit and Paystack.
+Both applications must be built and hosted separately, with PostgreSQL and provider webhook URLs reachable by Didit and Monnify.
 
 ## Additional documentation
 

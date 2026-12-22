@@ -60,9 +60,7 @@ pnpm start  # serve the production build
   - `server.ts` for Server Components and route handlers.
   - `core.ts` request runner with `apiGet`, `apiPost`, `apiPatch`, `apiPut`
     and `apiDelete` helpers.
-  - Shared normalised `ApiError` with field errors.
-- Auth input validation rules mirroring the backend zod schemas in
-  `lib/validation/auth.ts`.
+- Shared normalised `ApiError` with field errors.
 - Route-level `loading.tsx`, `error.tsx`, `global-error.tsx` and
   `not-found.tsx` boundaries.
 

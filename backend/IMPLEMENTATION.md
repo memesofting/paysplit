@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The backend is an Express 5 and TypeScript API. It uses Prisma 7 with PostgreSQL, Argon2 passwords, database-backed sessions, Zod validation, Resend email delivery, Didit KYC, and Paystack payment webhooks.
+The backend is an Express 5 and TypeScript API. It uses Prisma 7 with PostgreSQL, Argon2 passwords, database-backed sessions, Zod validation, Resend email delivery, Didit KYC, and Monnify reserved account collection. Paystack dedicated virtual accounts remain available as an alternative provider.
 
 ## 2. Framework and stack
 
@@ -26,9 +26,10 @@ src/config/                Database and environment configuration
 src/middleware/            Session auth and financial-KYC guard
 src/modules/auth/          Registration, login, email verification, sessions
 src/modules/kyc/           KYC provider boundary, routes, webhooks
-src/modules/payments/      DVA and Paystack charge processing
+src/modules/payments/      Reserved account, wallet, beneficiary, split-rule, transaction APIs
 src/integrations/didit/    Didit HTTP and webhook adapter
-src/integrations/paystack/ Paystack HTTP and webhook adapter
+src/integrations/monnify/  Monnify HTTP client, adapter, and types
+src/integrations/paystack/ Paystack HTTP client, adapter, and types
 src/generated/prisma/      Generated Prisma client
 prisma/models/             Split Prisma source models
 prisma/migrations/         SQL migrations
@@ -40,7 +41,7 @@ Routes call controllers, which validate input and delegate to services. External
 
 ## 5. API route organization
 
-The app mounts Didit and Paystack raw webhook routers before `express.json()`, then mounts JSON routes for health, auth, KYC, and payments.
+The app mounts Didit and provider raw webhook routers before `express.json()`, then mounts JSON routes for health, auth, KYC, and payments.
 
 ## 6. Controllers and services
 
@@ -83,19 +84,20 @@ Only approved webhook status can set the normalized state to `VERIFIED`. Browser
 
 ## 12. Payment integration
 
-Paystack is integrated through provider-independent usage in the payment service, with provider-specific implementation isolated in `src/integrations/paystack`.
+Monnify is the primary payment provider for salary collection accounts. The default value of `PAYMENT_PROVIDER` is `monnify`. Paystack remains available by setting `PAYMENT_PROVIDER=paystack`.
 
 Supported routes:
 
 - `POST /api/payments/virtual-account`
 - `GET /api/payments/virtual-account`
+- `POST /api/webhooks/monnify`
 - `POST /api/webhooks/paystack`
 
-The assignment route requires authentication, a verified email, and verified KYC. The service creates/reuses a Paystack customer and requests a dedicated NGN virtual account. Activation depends on a valid `dedicatedaccount.assign.success` webhook.
+The assignment route requires authentication and verified KYC. The service creates or reuses a Monnify reserved account using the user's first name, last name, and email. Activation depends on a valid Monnify webhook. For Paystack, activation depends on a valid `dedicatedaccount.assign.success` webhook.
 
 ## 13. Webhook handling
 
-Both provider routers receive raw bytes. Didit uses HMAC-SHA256 signatures and timestamp tolerances; Paystack uses HMAC-SHA512. Verification occurs before JSON processing. Webhook event IDs are unique per provider and duplicate deliveries are acknowledged or ignored.
+Provider routers receive raw bytes. Monnify uses HMAC-SHA512 signatures; Paystack uses HMAC-SHA512. Didit uses HMAC-SHA256. Verification occurs before JSON processing. Webhook event IDs are unique per provider and duplicate deliveries are acknowledged or ignored.
 
 ## 14. Database architecture
 
@@ -117,50 +119,77 @@ Currency is currently `NGN`. Money in payment, transfer, split, and ledger field
 
 ## 17. Ledger implementation
 
-For a valid matched Paystack charge, the service creates:
+For a valid matched provider charge, the service creates:
 
 - a posted `SALARY_DEPOSIT` transaction
-- a `PAYSTACK_CLEARING_NGN` asset account
+- a provider-specific clearing account (`MONNIFY_CLEARING_NGN` or `PAYSTACK_CLEARING_NGN`)
 - a user-specific NGN wallet liability account
 - a debit to clearing and equal credit to the wallet account
 
 The entries use kobo and are created in the same Prisma transaction as the payment and webhook record.
 
-## 18. Wallet and beneficiary implementation
+## 18. Wallet implementation
 
-The Prisma models exist. Incoming charges create a wallet if it is missing. Beneficiary CRUD and activation are not implemented.
+Wallets are created automatically on the first incoming charge. The wallet API supports:
 
-## 19. Split rules
+- `GET /api/payments/wallet` - wallet summary with balance derived from ledger entries
+- `PATCH /api/payments/wallet` - rename wallet
+- `GET /api/payments/wallet/transactions` - paginated wallet ledger entries
 
-The schema supports fixed and percentage rules, destinations, priorities, beneficiary links, snapshots, allocations, and pay-cycle status. No service or route implements rule CRUD, allocation, or execution.
+Wallet balance is computed by summing CREDIT minus DEBIT entries in the user's ledger account.
 
-## 20. Allocation and execution logic
+## 19. Beneficiary implementation
 
-Not implemented. The database captures intended structures, but no code calculates percentages, fixed allocations, rounding, remaining balances, or execution totals.
+Beneficiary CRUD is implemented:
 
-## 21. Scheduler and pay cycles
+- `GET /api/payments/beneficiaries` - list beneficiaries
+- `POST /api/payments/beneficiaries` - create beneficiary
+- `DELETE /api/payments/beneficiaries/:id` - delete beneficiary
 
-Not implemented. There is no cron, queue, worker, scheduler, or pay-cycle creation/processing route.
+Beneficiaries are linked to split rules and transfers. Transfer execution is not implemented.
 
-## 22. Idempotency and retries
+## 20. Split rules implementation
 
-Implemented for email verification and provider webhook events. Paystack charge references and provider/reference constraints prevent duplicate local crediting. Didit webhook events use a provider/event unique key and transaction-level state updates.
+Split rule CRUD is implemented:
+
+- `GET /api/payments/split-rules` - list rules
+- `POST /api/payments/split-rules` - create rule
+- `PATCH /api/payments/split-rules/:id` - update rule
+- `DELETE /api/payments/split-rules/:id` - delete rule
+
+Supported rule types: `PERCENTAGE` (basis points, 1-10000) and `FIXED` (kobo amount). Destinations: `SAVINGS` (wallet) or `BENEFICIARY`. Percentage allocation validation ensures combined active percentages do not exceed 100%. A `calculateSplitAllocations` function exists for allocation planning but no execution endpoint posts allocations.
+
+## 21. Transaction implementation
+
+Transaction listing is implemented:
+
+- `GET /api/payments/transactions` - list payments for the user's collection account
+
+Returns payment records with provider, reference, amount, status, and timestamps. Only incoming salary deposits are recorded.
+
+## 22. Scheduler and pay cycles
+
+Not implemented. There is no cron, queue, worker, scheduler, or pay-cycle creation/processing route. The `PayCycle` and `SplitExecution` models exist in the schema but no code uses them.
+
+## 23. Idempotency and retries
+
+Implemented for email verification and provider webhook events. Provider/reference constraints prevent duplicate local crediting. Didit webhook events use a provider/event unique key and transaction-level state updates.
 
 There is no general retry worker, transfer retry mechanism, reconciliation loop, or user-facing idempotency middleware despite the `IdempotencyRecord` model.
 
-## 23. Notifications
+## 24. Notifications
 
 The `Notification` model exists, but no notification service or API is implemented. Resend sends verification email only.
 
-## 24. Security and authorization
+## 25. Security and authorization
 
 Session authentication is middleware-based. Financial operations explicitly attach the email-and-KYC guard. CORS is restricted to the configured frontend origin. No general rate limiting or authorization role policy is implemented.
 
-## 25. Environment variables
+## 26. Environment variables
 
-See [`../backend/.env.example`](.env.example). The main groups are database, frontend origin, session cookies, Resend, Didit, and Paystack.
+See [`../backend/.env.example`](.env.example). The main groups are database, frontend origin, session cookies, Resend, Didit, and Monnify.
 
-## 26. Migrations
+## 27. Migrations
 
 Run:
 
@@ -172,7 +201,7 @@ npx prisma migrate status
 
 Existing migrations cover initial models, email verification, sessions, Didit KYC, and failed collection-account status.
 
-## 27. Local setup
+## 28. Local setup
 
 ```bash
 cd backend
@@ -183,11 +212,11 @@ npx prisma migrate deploy
 npm run dev
 ```
 
-## 28. Available API endpoints
+## 29. Available API endpoints
 
 See the route table in the root README. No Swagger/OpenAPI server is configured.
 
-## 29. Testing
+## 30. Testing
 
 The test suite is:
 
@@ -196,14 +225,13 @@ cd backend
 npm test
 ```
 
-The verified 49 tests cover auth, email verification, sessions, CORS, Didit webhook/KYC behavior, and Paystack account/charge behavior.
+The verified 49 tests cover auth, email verification, sessions, CORS, Didit webhook/KYC behavior, and provider account/charge behavior.
 
-## 30. Known limitations
+## 31. Known limitations
 
-- No split or transfer implementation
+- No split execution or transfer implementation
 - No scheduler
 - No reconciliation or retry worker
-- No beneficiary or wallet API
 - No notification API
 - No audit-log workflow
 - No rate limiting

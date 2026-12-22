@@ -2,9 +2,7 @@
 
 ## 1. Overview
 
-The frontend is a Next.js App Router application located in `frontend/paysplit`. It provides the public landing page and authentication/onboarding screens for registration, login, email verification, password-reset disclosure, welcome, and Didit-hosted identity verification.
-
-It does not currently provide a dashboard, wallet setup, beneficiary management, split rules, transaction history, receipts, statements, settings, or notifications.
+The frontend is a Next.js App Router application located in `frontend/paysplit`. It provides the public landing page and authentication/onboarding screens for registration, login, email verification, password-reset disclosure, welcome, and Didit-hosted identity verification. It also provides dashboard, wallet, split-rule, and transaction screens.
 
 ## 2. Framework and dependency choices
 
@@ -48,6 +46,10 @@ Implemented routes:
 | `/welcome` | Post-registration welcome |
 | `/onboarding/kyc` | Start/check Didit KYC |
 | `/onboarding/kyc/result` | KYC return-state page |
+| `/home` | Dashboard with salary account, wallet, split rules, recent activity |
+| `/wallets` | Wallet balance and transaction history |
+| `/split-rules` | Split rule CRUD |
+| `/transactions` | Transaction history |
 
 ## 5. Layout and route organization
 
@@ -85,7 +87,7 @@ Registration, login, email verification, and resend-validation rules are defined
 
 ## 13. Loading, empty, error, and success states
 
-Implemented screens include loading UI, auth/session errors, registration/verification success, KYC status states, provider-start errors, and unavailable-feature notices. Financial/wallet empty states do not exist because those features have not been implemented.
+Implemented screens include loading UI, auth/session errors, registration/verification success, KYC status states, provider-start errors, and unavailable-feature notices. Financial screens include empty states for wallets, split rules, and transactions.
 
 ## 14. Responsive design
 
@@ -138,16 +140,16 @@ No frontend test runner or test files are configured in `package.json`. ESLint i
 - Verified-user welcome
 - KYC start and status
 - KYC result route
+- Dashboard (salary account, wallet summary, split rules, recent activity)
+- Wallet management and transaction history
+- Split rule CRUD
+- Transaction history
 
 ## 21. Missing screens
 
-- Dashboard
-- Wallet and collection-account setup UI
-- Beneficiary management
-- Split-rule editor
+- Beneficiary management UI
 - Manual split trigger
 - Pay-cycle history
-- Transaction history/details
 - Receipts/statements
 - Settings
 - Notification center

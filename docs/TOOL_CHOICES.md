@@ -68,13 +68,13 @@
 
 ## 8. Payment provider and sandbox
 
-**Selected:** Paystack.
+**Selected:** Monnify.
 
-**Use:** Customer creation, dedicated virtual-account assignment, signed assignment/payment webhooks, and NGN sandbox deposits.
+**Use:** Customer creation, reserved-account assignment, signed payment webhooks, and NGN sandbox deposits. Paystack remains available as an alternative provider via `PAYMENT_PROVIDER=paystack`.
 
-**Evidence:** `backend/src/integrations/paystack`, `backend/src/modules/payments`, and payment tests.
+**Evidence:** `backend/src/integrations/monnify`, `backend/src/modules/payments`, and payment tests.
 
-**Trade-off:** The adapter requests test-bank behavior when the secret begins with `sk_test_`. The repository does not prove an external sandbox DVA or live webhook was accepted. Outgoing transfers are not implemented.
+**Trade-off:** The adapter uses sandbox base URL by default. The repository does not prove an external sandbox reserved account or live webhook was accepted. Outgoing transfers are not implemented.
 
 ## 9. Email delivery provider
 
@@ -98,7 +98,7 @@
 
 **Selected:** Node.js test runner with `tsx`.
 
-**Use:** Backend unit/integration-style tests for auth, email, KYC, Paystack, webhooks, and CORS.
+**Use:** Backend unit/integration-style tests for auth, email, KYC, Monnify, webhooks, and CORS.
 
 **Evidence:** `backend/package.json` test script and `src/modules/**/__tests__`.
 
