@@ -235,13 +235,12 @@ export function KycOnboardingContent() {
       >
         <KycFlowSteps />
         <AuthAlert variant="success">
-          Your identity has been verified. The backend confirmed the
-          verified status.
+          Your identity has been verified.
         </AuthAlert>
         <StatusIndicator tone="success" showDot>
           VERIFIED
         </StatusIndicator>
-        <Card variant="outline">
+        {/* <Card variant="outline">
           <CardContent className="flex flex-col gap-4 p-6">
             <h2 className="text-base font-semibold text-ink">
               Identity verification complete
@@ -251,7 +250,7 @@ export function KycOnboardingContent() {
               available because the backend confirmed the verified status.
             </p>
           </CardContent>
-        </Card>
+        </Card> */}
         <ButtonLink href="/home" size="lg" fullWidth>
           Go to dashboard
         </ButtonLink>

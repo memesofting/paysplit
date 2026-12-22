@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "figma-use": {
+      "commit": "e72fb1f3551281c6e044c1fc6fcdb7e70317ff1e",
+      "computedHash": "427d29ed38a81ab6da5520192adc42d2d00a6e0147b682813bd279d5c13bcd4b",
+      "skillPath": "skills/figma-use/SKILL.md",
+      "source": "figma/mcp-server-guide",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

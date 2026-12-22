@@ -28,7 +28,14 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
   return <div className={cn("flex flex-col gap-2 p-6", className)} {...props} />;
 }
 
-export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
+export type CardTitleProps = HTMLAttributes<HTMLHeadingElement> & {
+  className?: string;
+};
+
+export function CardTitle({
+  className,
+  ...props
+}: CardTitleProps) {
   return (
     <h3
       className={cn("text-lg font-semibold text-primary-850", className)}

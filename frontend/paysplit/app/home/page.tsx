@@ -1,5 +1,4 @@
 import { RequireAuth } from "@/components/auth/auth-guard";
-
 import { DashboardContent } from "./dashboard-content";
 
 export const metadata = {
