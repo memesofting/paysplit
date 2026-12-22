@@ -69,6 +69,7 @@ export function DashboardContent() {
   const [walletSummary, setWalletSummary] = useState<any>(null);
   const [splitRules, setSplitRules] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
+  const [showAccountDetails, setShowAccountDetails] = useState(false);
 
   const loadAccount = async () => {
     setAccountState({ phase: "loading" });
@@ -210,23 +211,21 @@ export function DashboardContent() {
                         </Button>
                       }
                     />
-                  ) : accountState.account && accountState.account.status !== "FAILED" && accountState.account.accountNumber ? (
-                    <div className="space-y-2">
-                      <p className="text-sm text-ink">
-                        <span className="font-medium">Account number:</span>{" "}
-                        {accountState.account.accountNumber}
-                      </p>
-                      <p className="text-sm text-ink">
-                        <span className="font-medium">Account name:</span>{" "}
-                        {accountState.account.accountName ?? ""}
-                      </p>
-                      <p className="text-sm text-ink">
-                        <span className="font-medium">Bank name:</span>{" "}
-                        {accountState.account.bankName ?? ""}
-                      </p>
-                      <p className="text-sm text-ink-muted">
-                        Status: {accountState.account.status}
-                      </p>
+                  ) : accountState.account && accountState.account.status !== "FAILED" ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-ink">Salary account balance: <span className="font-medium">—</span></span>
+                        <button className="text-[text-action] hover:underline text-sm" onClick={() => setShowAccountDetails(!showAccountDetails)} aria-expanded={showAccountDetails} aria-controls="account-details">{showAccountDetails ? "Hide details" : "View details"}</button>
+                      </div>
+                      <p className="text-sm text-ink-muted">Status: {accountState.account.status}</p>
+                      {showAccountDetails && (
+                        <div id="account-details" className="mt-2 text-sm text-ink-muted space-y-1">
+                          <p>Account number: {accountState.account.accountNumber}</p>
+                          <p>Account name: {accountState.account.accountName ?? ""}</p>
+                          <p>Bank name: {accountState.account.bankName ?? ""}</p>
+                          <p>Status: {accountState.account.status}</p>
+                        </div>
+                      )}
                     </div>
                   ) : accountState.account?.status === "PENDING" ? (
                     <EmptyState

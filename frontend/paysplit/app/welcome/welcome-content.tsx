@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { useKycStatus } from "@/lib/hooks/use-kyc-status";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -38,6 +39,9 @@ export function WelcomeContent() {
   const [error, setError] = useState<string | null>(null);
 
   if (!user) return null;
+
+  const { state: kycState, load } = useKycStatus();
+  const isKycVerified = kycState.phase === "ready" && kycState.status.isVerified;
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -106,16 +110,23 @@ export function WelcomeContent() {
         ))}
       </ol>
 
-      <AuthAlert variant="info">
-        Identity verification and the setup checklist are the next onboarding
-        stage. Nothing has been submitted yet, and no identity check has been
-        started.
-      </AuthAlert>
+      {!isKycVerified && (
+        <AuthAlert variant="info">
+          Identity verification and the setup checklist are the next onboarding
+          stage. Nothing has been submitted yet, and no identity check has been
+          started.
+        </AuthAlert>
+      )}
+
+      {!isKycVerified && (
+        <div className="flex flex-row flex-wrap gap-3">
+          <ButtonLink href="/onboarding/kyc" size="lg" fullWidth>
+            Continue to KYC
+          </ButtonLink>
+        </div>
+      )}
 
       <div className="flex flex-row flex-wrap gap-3">
-        <ButtonLink href="/onboarding/kyc" size="lg" fullWidth>
-          Continue to KYC
-        </ButtonLink>
         <ButtonLink href="/home" size="lg" fullWidth>
           Go to dashboard
         </ButtonLink>
