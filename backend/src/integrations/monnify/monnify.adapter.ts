@@ -21,11 +21,16 @@ export async function createMonnifyReservedAccount(input: {
 }> {
   const accountReference = `paysplit_${input.userId}`;
 
-  // Check DB first for existing account
+  // Check DB first for existing account with valid account details.
   const existingAccount = await prisma.collectionAccount.findUnique({
     where: { userId: input.userId },
   });
-  if (existingAccount && (existingAccount.status === "ACTIVE" || existingAccount.status === "PENDING") && existingAccount.provider === "MONNIFY" && existingAccount.accountNumber) {
+  if (
+    existingAccount &&
+    (existingAccount.status === "ACTIVE" || existingAccount.status === "PENDING") &&
+    existingAccount.provider === "MONNIFY" &&
+    existingAccount.accountNumber
+  ) {
     const account: MonnifyReservedAccountResponse = {
       accountReference: existingAccount.providerAccountId ?? accountReference,
       accountName: existingAccount.accountName ?? `${input.userFirstName} ${input.userLastName}`,
@@ -34,12 +39,14 @@ export async function createMonnifyReservedAccount(input: {
       customerName: `${input.userFirstName} ${input.userLastName}`,
       status: existingAccount.status ?? "ACTIVE",
       accounts: existingAccount.accountNumber
-        ? [{
-            bankCode: existingAccount.bankCode ?? "",
-            bankName: existingAccount.bankName ?? "",
-            accountNumber: existingAccount.accountNumber,
-            accountName: existingAccount.accountName ?? `${input.userFirstName} ${input.userLastName}`,
-          }]
+        ? [
+            {
+              bankCode: existingAccount.bankCode ?? "",
+              bankName: existingAccount.bankName ?? "",
+              accountNumber: existingAccount.accountNumber,
+              accountName: existingAccount.accountName ?? `${input.userFirstName} ${input.userLastName}`,
+            },
+          ]
         : [],
     };
     return { account, reused: true };
@@ -61,6 +68,7 @@ export async function createMonnifyReservedAccount(input: {
   } catch {
     // Not found or unavailable; proceed to creation.
   }
+
   const config = getMonnifyConfig();
 
   const requestBody: MonnifyReservedAccountRequest = {
@@ -88,11 +96,16 @@ export async function createMonnifyReservedAccount(input: {
     const account: MonnifyReservedAccountResponse = response;
     return { account, reused: false };
   } catch (error: unknown) {
-    // If Monnify reports an existing account for this customer, try to recover
-    // it by our deterministic reference before failing.
+    // If Monnify reports an existing account for this customer (R42), try to
+    // recover it before failing. First try our deterministic reference, then
+    // fall back to any account already persisted in the database.
     if (error instanceof MonnifyRequestError) {
       const message = error.providerMessage ?? "";
-      if (message.toLowerCase().includes("cannot reserve more than 1") || error.providerCode === "R42") {
+      if (
+        message.toLowerCase().includes("cannot reserve more than 1") ||
+        error.providerCode === "R42"
+      ) {
+        // Attempt recovery by deterministic reference.
         try {
           const recovered = await monnifyRequest<MonnifyReservedAccountResponse>(
             `/api/v2/bank-transfer/reserved-accounts/${encodeURIComponent(accountReference)}`,
@@ -105,8 +118,37 @@ export async function createMonnifyReservedAccount(input: {
             return { account: recovered, reused: true };
           }
         } catch {
-          // Fall through to rethrow the original error.
+          // Recovery by reference failed; fall through to DB check.
         }
+
+        // Fall back to any account already persisted in the database, even if
+        // it was marked FAILED/PENDING, so we can reuse its details when
+        // Monnify still holds the account.
+        if (existingAccount && existingAccount.provider === "MONNIFY" && existingAccount.accountNumber) {
+          const account: MonnifyReservedAccountResponse = {
+            accountReference: existingAccount.providerAccountId ?? accountReference,
+            accountName: existingAccount.accountName ?? `${input.userFirstName} ${input.userLastName}`,
+            currencyCode: existingAccount.currency ?? "NGN",
+            customerEmail: input.userEmail,
+            customerName: `${input.userFirstName} ${input.userLastName}`,
+            status: existingAccount.status ?? "ACTIVE",
+            accounts: existingAccount.accountNumber
+              ? [
+                  {
+                    bankCode: existingAccount.bankCode ?? "",
+                    bankName: existingAccount.bankName ?? "",
+                    accountNumber: existingAccount.accountNumber,
+                    accountName: existingAccount.accountName ?? `${input.userFirstName} ${input.userLastName}`,
+                  },
+                ]
+              : [],
+          };
+          return { account, reused: true };
+        }
+
+        // If we cannot recover the account, rethrow the original error so the
+        // caller can inform the user (Monnify limits to 1 account per customer).
+        throw error;
       }
       throw error;
     }
@@ -140,5 +182,3 @@ export async function retrieveMonnifySubAccount(subAccountCode: string): Promise
   );
   return response;
 }
-
-
